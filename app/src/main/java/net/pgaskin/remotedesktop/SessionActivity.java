@@ -296,6 +296,9 @@ public final class SessionActivity extends Activity
                 R.string.plugin_set_up, () -> Plugins.setup(this, backendId));
     }
 
+    /** Whether this window has a message rather than a session. */
+    private boolean messageOnly;
+
     /** A window showing only a message. */
     private void message(CharSequence text) {
         message(text, 0, null);
@@ -305,6 +308,8 @@ public final class SessionActivity extends Activity
     private void message(CharSequence text, int action, Runnable onAction) {
         setContentView(R.layout.activity_session_message);
         ((TextView) findViewById(R.id.message)).setText(text);
+        findViewById(R.id.connections).setOnClickListener(v -> leave());
+        messageOnly = true;
         if (action != 0) {
             final MaterialButton button = findViewById(R.id.action);
             button.setText(action);
@@ -411,6 +416,7 @@ public final class SessionActivity extends Activity
         loading = findViewById(R.id.loading);
         findViewById(R.id.reconnect).setOnClickListener(v -> panelReconnect());
         findViewById(R.id.log).setOnClickListener(v -> SessionLog.show(this));
+        findViewById(R.id.connections).setOnClickListener(v -> leave());
     }
 
     /**
@@ -618,6 +624,12 @@ public final class SessionActivity extends Activity
         // polling while the screen is not visible.
         if (panel != null) {
             panel.pause();
+        }
+        // A window with only a message has nothing to come back to, and would be
+        // what the app opens on from recents. One waiting for a plugin's setup
+        // is still needed.
+        if (messageOnly && awaitingSetup == null && !isChangingConfigurations()) {
+            finish();
         }
     }
 

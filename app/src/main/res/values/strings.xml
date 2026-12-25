@@ -239,6 +239,7 @@
     <string name="session_disconnected">Disconnected</string>
     <string name="session_timed_out">Closed after %1$s timeout</string>
     <string name="session_disconnect">Disconnect</string>
+    <string name="session_connections">Connections</string>
     <string name="session_disconnect_confirm">Disconnect?</string>
     <string name="session_new_window">New window</string>
     <string name="hints_title">Controls</string>
