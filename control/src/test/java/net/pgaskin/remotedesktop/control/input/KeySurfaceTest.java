@@ -76,4 +76,53 @@ public class KeySurfaceTest {
         tap();
         assertEquals(List.of("down LEFT", "up LEFT"), h.mouse);
     }
+
+    @Test
+    public void aThumbThatRollsStillTaps() {
+        final float stray = h.cfg.moveThresholdPx * 1.6f;
+        frame(TouchFrame.Action.DOWN, 500, 200);
+        h.clock.advance(60);
+        frame(TouchFrame.Action.MOVE, 500 + stray, 200);
+        h.clock.advance(40);
+        frame(TouchFrame.Action.UP, 500 + stray, 200);
+        h.clock.advance(1000);
+        assertEquals(List.of("down LEFT", "up LEFT"), h.mouse);
+    }
+
+    @Test
+    public void aSlowSmallMovementStillMovesTheCursor() {
+        frame(TouchFrame.Action.DOWN, 500, 200);
+        for (int i = 1; i <= 20; i++) {
+            h.clock.advance(20);
+            frame(TouchFrame.Action.MOVE, 500 + 2.5f * i, 200);
+        }
+        frame(TouchFrame.Action.UP, 550, 200);
+        h.clock.advance(1000);
+        assertTrue(h.mouse.toString(), h.mouse.stream().anyMatch(s -> s.startsWith("move")));
+        assertFalse(h.mouse.toString(), h.mouse.stream().anyMatch(s -> s.startsWith("down")));
+    }
+
+    @Test
+    public void aSwipeOnTheRightEdgeScrolls() {
+        frame(TouchFrame.Action.DOWN, 1040, 100);
+        for (int i = 1; i <= 20; i++) {
+            h.clock.advance(10);
+            frame(TouchFrame.Action.MOVE, 1040, 100 + 20 * i);
+        }
+        frame(TouchFrame.Action.UP, 1040, 500);
+        h.clock.advance(1000);
+        assertFalse(h.mouse.isEmpty());
+        assertTrue(h.mouse.toString(), h.mouse.stream().noneMatch(
+                s -> s.startsWith("move") || s.contains("LEFT") || s.contains("RIGHT")));
+        assertEquals(List.of(), h.zoom.stream().filter(s -> s.contains("changed")).toList());
+    }
+
+    @Test
+    public void aTapOnTheRightEdgeIsARightClick() {
+        frame(TouchFrame.Action.DOWN, 1040, 200);
+        h.clock.advance(60);
+        frame(TouchFrame.Action.UP, 1040, 200);
+        h.clock.advance(1000);
+        assertEquals(List.of("down RIGHT", "up RIGHT"), h.mouse);
+    }
 }

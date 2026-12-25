@@ -81,6 +81,8 @@ public final class GestureRecognizer implements TouchRouter.Listener {
     private Button heldButton;     // null when nothing is held
     private Runnable pendingRelease;
 
+    private long looseTapMs;             // see setLooseTapMs
+
     // --- tap regions (ours; the original has a floating toolbar instead) ----
     private TapRegions regions;
     private RegionSink regionSink;
@@ -137,6 +139,15 @@ public final class GestureRecognizer implements TouchRouter.Listener {
     public void setRegions(TapRegions regions, RegionSink sink) {
         this.regions = regions;
         this.regionSink = sink;
+    }
+
+    /**
+     * How long after landing a lone finger may stray twice as far and still be
+     * tapping: for a surface it has nothing to aim at on, where a thumb rolls.
+     * A swipe is past that distance long before the time is up. 0 for never.
+     */
+    public void setLooseTapMs(long ms) {
+        looseTapMs = ms;
     }
 
     /**
@@ -406,6 +417,10 @@ public final class GestureRecognizer implements TouchRouter.Listener {
     }
 
     private boolean hasMoved(int s, long t) {
+        if (maxDown == 1 && t - slotDownTime[s] < looseTapMs) {
+            return Math.max(Math.abs(curX[s] - startX[s]), Math.abs(curY[s] - startY[s]))
+                    >= 2 * cfg.moveThresholdPx;
+        }
         if (Math.abs(curX[s] - startX[s]) >= cfg.moveThresholdPx
                 || Math.abs(curY[s] - startY[s]) >= cfg.moveThresholdPx) {
             return true;

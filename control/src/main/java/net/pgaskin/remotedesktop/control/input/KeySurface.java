@@ -17,6 +17,10 @@ import android.view.MotionEvent;
  * its own, so a swipe, a tap and two fingers mean what they do on the screen,
  * but never reach the widgets drawn there.
  *
+ * <p>The surface may only ever report one finger, so its right edge stands in
+ * for the second: a swipe that starts there scrolls, and a tap there is a right
+ * click. The recognizer is simply shown two fingers moving together.
+ *
  * <p>Typing touches the surface too. A key going down therefore ends whatever
  * gesture the finger pressing it had begun, before its lift can become a click,
  * and a touch that lands within {@link #TYPING_MS} of a key is the next letter
@@ -25,6 +29,10 @@ import android.view.MotionEvent;
 public final class KeySurface {
 
     static final long TYPING_MS = 300;
+    private static final long LOOSE_TAP_MS = 180;
+    /** Where the right edge begins: about one key's width. */
+    static final float EDGE = 0.88f;
+    private static final float PHANTOM_PX = 200;
 
     private static final int SOURCE_TOUCHPAD = 0x00100008;
 
@@ -32,10 +40,19 @@ public final class KeySurface {
     private final TouchRouter router;
     private long lastKey = Long.MIN_VALUE / 2;
     private boolean ignoring;            // until every finger has lifted
+    private boolean edge;                // this gesture began on the right edge
+    private float width = 1079;
+    private final TouchFrame in = new TouchFrame(), out = new TouchFrame();
+
+    // For the log alone.
+    private long downTime;
+    private float downX, downY, strayed;
+    private int fingers;
 
     public KeySurface(GestureRecognizer gestures) {
         this.gestures = gestures;
         this.router = new TouchRouter(gestures);
+        gestures.setLooseTapMs(LOOSE_TAP_MS);
     }
 
     /** By device as well as source: the phone passes the touches on under others too. */
@@ -59,34 +76,87 @@ public final class KeySurface {
         if (!isSurface(ev)) {
             return false;
         }
-        switch (ev.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN -> {
-                Log.i("KeySurface", "down " + ev.getX() + "," + ev.getY()
-                        + " source " + Integer.toHexString(ev.getSource()));
-                if (began(ev.getEventTime())) {
-                    router.onTouchEvent(ev);
-                }
-            }
-            case MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE,
-                 MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP,
-                 MotionEvent.ACTION_CANCEL -> {
-                if (!ignoring) {
-                    router.onTouchEvent(ev);
-                }
-            }
-            default -> {
-                return false;
+        final TouchFrame.Action action = switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> TouchFrame.Action.DOWN;
+            case MotionEvent.ACTION_MOVE -> TouchFrame.Action.MOVE;
+            case MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> TouchFrame.Action.UP;
+            case MotionEvent.ACTION_CANCEL -> TouchFrame.Action.CANCEL;
+            default -> null;
+        };
+        if (action == null) {
+            return false;
+        }
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && ev.getDevice() != null) {
+            final InputDevice.MotionRange range = ev.getDevice().getMotionRange(MotionEvent.AXIS_X);
+            if (range != null && range.getMax() > 0) {
+                width = range.getMax();
             }
         }
+        in.set(action, ev.getActionIndex(), ev.getEventTime());
+        for (int i = 0; i < ev.getPointerCount(); i++) {
+            in.add(ev.getPointerId(i), ev.getX(i), ev.getY(i));
+        }
+        handle(in);
+        log(ev);
         return true;
     }
 
-    /** The same, without Android. */
+    /** One line a touch: whether it was taken, and what a tap was measured by. */
+    private void log(MotionEvent ev) {
+        final float x = ev.getX(), y = ev.getY();
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            downTime = ev.getEventTime();
+            downX = x;
+            downY = y;
+            strayed = 0;
+            fingers = 0;
+        }
+        strayed = Math.max(strayed, Math.max(Math.abs(x - downX), Math.abs(y - downY)));
+        fingers = Math.max(fingers, ev.getPointerCount());
+        if (ev.getActionMasked() == MotionEvent.ACTION_UP
+                || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+            Log.i("KeySurface", MotionEvent.actionToString(ev.getAction()) + " from "
+                    + downX + "," + downY + " " + (ev.getEventTime() - downTime) + "ms strayed "
+                    + strayed + " fingers " + fingers + (edge ? " edge" : "")
+                    + (ignoring ? " IGNORED" : ""));
+        }
+    }
+
+    /** {@link #onMotionEvent} without Android. */
     void handle(TouchFrame f) {
         final boolean first = f.action == TouchFrame.Action.DOWN && f.count == 1;
-        if (first ? began(f.time) : !ignoring) {
-            router.handle(f);
+        if (first) {
+            edge = f.x[0] > width * EDGE;
         }
+        if (first ? !began(f.time) : ignoring) {
+            return;
+        }
+        if (!edge || f.action == TouchFrame.Action.CANCEL) {
+            router.handle(f);
+        } else if (f.count > 1) {
+            // A real second finger, so there is no need of the pretend one.
+            ignoring = true;
+            cancel(f.time);
+        } else {
+            switch (f.action) {
+                case DOWN -> {
+                    router.handle(f);
+                    router.handle(pair(f, 1));
+                }
+                case MOVE -> router.handle(pair(f, 0));
+                case UP -> {
+                    router.handle(pair(f, 1));
+                    router.handle(f);
+                }
+                default -> { }
+            }
+        }
+    }
+
+    private TouchFrame pair(TouchFrame f, int index) {
+        return out.set(f.action, index, f.time)
+                .add(f.id[0], f.x[0], f.y[0])
+                .add(f.id[0] + 1, f.x[0] - PHANTOM_PX, f.y[0]);
     }
 
     private boolean began(long t) {
