@@ -304,10 +304,8 @@ final class PromptDialogs implements Prompt.Handler {
         // than a touch beside the dialog: the dialog moves as the keyboard
         // comes and goes, and a thumb typing on a phone's keys is close to it.
         dialog.setCanceledOnTouchOutside(false);
-        // At the top, clear of the keyboard, and never moved or resized for it.
-        // The Titan 2 Elite resizes a dialog without laying it out to match:
-        // touches land a status bar's height below what is drawn, so the
-        // password field pressed Cancel and Connect pressed nothing.
+        // At the top, clear of the keyboard, and never moved or resized for it:
+        // on a short screen the buttons would otherwise be behind it.
         if (prompt instanceof Prompt.Credentials && dialog.getWindow() != null) {
             dialog.getWindow().setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
             dialog.getWindow().setSoftInputMode(

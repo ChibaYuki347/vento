@@ -8,6 +8,8 @@ import android.content.DialogInterface;
 import android.content.res.TypedArray;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
+import android.view.Window;
+import android.view.WindowManager;
 
 import androidx.appcompat.app.AlertDialog;
 
@@ -32,9 +34,35 @@ final class Dialogs {
      * {@code ThemeOverlay.RemoteDesktop.Dialog} keeps an alert from being drawn
      * in two tones with a hard edge across it. Named once here so that no call
      * site can leave it out.
+     *
+     * <p>Its window is placed on the whole screen rather than between the
+     * system bars. A session hides the bars, and on the Titan 2 Elite a dialog
+     * over it was then drawn below the status bar but took touches as if there
+     * were none: they landed 123 pixels below what was touched. Nothing is lost,
+     * as Material insets the dialog from its window by more than a bar.
      */
     static MaterialAlertDialogBuilder builder(Context ctx) {
-        return new MaterialAlertDialogBuilder(ctx, R.style.ThemeOverlay_RemoteDesktop_Dialog);
+        return new MaterialAlertDialogBuilder(ctx, R.style.ThemeOverlay_RemoteDesktop_Dialog) {
+            @Override
+            public AlertDialog create() {
+                final AlertDialog dialog = super.create();
+                ignoreBars(dialog.getWindow());
+                return dialog;
+            }
+        };
+    }
+
+    // Deprecated because apps targeting API 35 draw behind the bars anyway,
+    // which is not so for a floating window.
+    @SuppressWarnings("deprecation")
+    private static void ignoreBars(Window window) {
+        if (window == null) {
+            return;
+        }
+        window.setDecorFitsSystemWindows(false);
+        final WindowManager.LayoutParams at = window.getAttributes();
+        at.setFitInsetsTypes(0);
+        window.setAttributes(at);
     }
 
     /**
