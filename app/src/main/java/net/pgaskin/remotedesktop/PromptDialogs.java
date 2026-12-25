@@ -7,6 +7,7 @@ import android.app.Activity;
 import android.content.DialogInterface;
 import android.text.InputType;
 import android.view.ContextThemeWrapper;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -135,7 +136,7 @@ final class PromptDialogs implements Prompt.Handler {
         }
 
         statusView = line;
-        show(Dialogs.builder(activity)
+        final AlertDialog dialog = show(Dialogs.builder(activity)
                 .setTitle(prompt.address != null && !prompt.address.isEmpty()
                         ? prompt.address : activity.getString(R.string.prompt_credentials_title))
                 .setView(form)
@@ -148,6 +149,30 @@ final class PromptDialogs implements Prompt.Handler {
                     prompt.answer(u, p);
                 })
                 .setNegativeButton(android.R.string.cancel, (d, w) -> decline(prompt)), prompt);
+        // Enter goes to the next field, and from the last one connects.
+        if (prompt.needsUserName && prompt.needsPassword) {
+            onEnter(user, pass::requestFocus);
+        }
+        onEnter(prompt.needsPassword ? pass : user,
+                () -> dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick());
+        // Where the typing starts: the first field with nothing in it.
+        if (prompt.needsPassword && (!prompt.needsUserName || user.length() > 0)) {
+            pass.requestFocus();
+        }
+    }
+
+    /**
+     * Run {@code then} for Enter in a field, from a physical keyboard or the
+     * system one's action key. On a key's release, since a release that arrives
+     * at the next field would move the focus on from there as well.
+     */
+    private static void onEnter(EditText field, Runnable then) {
+        field.setOnEditorActionListener((v, action, event) -> {
+            if (event == null || event.getAction() == KeyEvent.ACTION_UP) {
+                then.run();
+            }
+            return true;
+        });
     }
 
     @Override
@@ -234,9 +259,13 @@ final class PromptDialogs implements Prompt.Handler {
      * A dismissed dialog still has to answer the prompt, since the session
      * waits for it, so cancelling counts as declining.
      */
-    private void show(AlertDialog.Builder builder, Prompt prompt) {
+    private AlertDialog show(AlertDialog.Builder builder, Prompt prompt) {
         final AlertDialog dialog = builder.create();
         dialog.setOnCancelListener((DialogInterface d) -> decline(prompt));
+        // Declining ends the connection, so it takes the button or back rather
+        // than a touch beside the dialog: the dialog moves as the keyboard
+        // comes and goes, and a thumb typing on a phone's keys is close to it.
+        dialog.setCanceledOnTouchOutside(false);
         // Dismissed rather than cancelled, so that nothing declines it.
         prompt.whenWithdrawn(dialog::dismiss);
         final TextView line = prompt instanceof Prompt.Credentials ? statusView : null;
@@ -246,6 +275,7 @@ final class PromptDialogs implements Prompt.Handler {
             }
         });
         dialog.show();
+        return dialog;
     }
 
     /** Declines the prompt, and tells the host the user declined it. */
