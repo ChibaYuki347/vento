@@ -86,14 +86,24 @@ jobs:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            # Named outright: the runner sets XDG_CONFIG_HOME, and the Android
+            # plugin would look for the key under there instead.
             mkdir -p ~/.android
+            echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
             echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > ~/.android/debug.keystore
+            keytool -exportcert -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey \
+              | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/signer"
           else
             echo "::warning::DEBUG_KEYSTORE_BASE64 is not set, signing with a throwaway key"
           fi
       - run: ./gradlew :app:assembleDebug -Pabis=arm64-v8a # the phone's only ABI
       - run: mv app/build/outputs/apk/debug/app-debug.apk vento-titan.apk
       - run: $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs vento-titan.apk
+      - name: Check that the fork's key signed it
+        run: |
+          if [ -f "$RUNNER_TEMP/signer" ]; then
+            $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs vento-titan.apk | grep -F "$(cat "$RUNNER_TEMP/signer")"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           path: vento-titan.apk
