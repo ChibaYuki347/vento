@@ -27,8 +27,11 @@ android {
         applicationId "io.github.chibayuki347.ventotitan"
         minSdk 31
         targetSdk 36
-        versionCode 8
-        versionName "8"
+        // This fork's CI builds are numbered by run, so that the phone and an
+        // updater can tell them apart. A local build keeps upstream's version.
+        final titanRun = System.getenv('TITAN_RUN')
+        versionCode titanRun ? 1000 + titanRun.toInteger() : 8
+        versionName titanRun ? "8-titan.$titanRun" : "8"
 
         // Decides what ships: packaging drops any ABI a module supplies and
         // this does not name, so it must be a subset of every backend's ABIs.

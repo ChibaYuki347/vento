@@ -136,7 +136,7 @@ fn a_session_from_the_login_to_another_computer() {
     let (_, _, words) = client.framebuffer().read().unwrap().thumbnail(1000).unwrap();
     assert_eq!(words[0], 5 + 50, "the last frame is the one on screen");
 
-    assert_eq!(client.ports(), (["yukipc", "macmini", "yukilab"].map(String::from).to_vec(), 0));
+    assert_eq!(client.ports(), (["desk-pc", "mac-studio", "work-pc"].map(String::from).to_vec(), 0));
     client.key_down(SHORTCUT, 1);
     client.key_down('c' as u32, 2);
     client.key_up(2);

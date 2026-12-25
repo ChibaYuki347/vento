@@ -776,7 +776,7 @@ mod tests {
     }
 
     fn three_ports(client: &Client, active: usize) {
-        let ports = json!([{"name": "yukipc"}, {"name": "macmini"}, {"name": ""}]);
+        let ports = json!([{"name": "desk-pc"}, {"name": "mac-studio"}, {"name": ""}]);
         client.changed("switch", &json!({"model": {"ports": ports}, "summary": {"active_port": active}}));
     }
 

@@ -81,7 +81,7 @@ class Kvm(BaseHTTPRequestHandler):
         if self.path == "/api/ws?stream=1":
             control = self
             self.event("hid", {"mouse": {"absolute": True}})
-            ports = [{"name": n} for n in ("yukipc", "macmini", "yukilab")]
+            ports = [{"name": n} for n in ("desk-pc", "mac-studio", "work-pc")]
             self.event("switch", {"model": {"ports": ports}, "summary": {"active_port": active}})
             self.frame(9, b"there?")
             self.serve(self.input)
