@@ -477,4 +477,44 @@ public class PhysicalKeyboardTest {
         assertEquals(2, clicks.size());
         assertTrue(h.held.isEmpty());
     }
+
+    @Test
+    public void titanSymSpaceSwitchesTheLanguage() {
+        final Harness h = titan();
+        final int[] switched = {0};
+        h.physicalKeys.setSymTap(b -> h.keys.add("click"));
+        h.physicalKeys.setLanguageKey(() -> switched[0]++);
+        h.physicalKeys.keyDown(SYM, M_SYM, 0, TITAN);
+        h.physicalKeys.keyDown(SPACE, M_SYM, 0, TITAN);
+        h.physicalKeys.keyDown(SPACE, M_SYM, 1, TITAN);
+        h.physicalKeys.keyUp(SPACE);
+        h.physicalKeys.keyUp(SYM);
+        assertEquals(1, switched[0]);
+        assertEquals(List.of(), h.keys);
+
+        // Sym is still the modifier for the keys around it, and is let go of
+        // for the switch.
+        h.physicalKeys.keyDown(SYM, M_SYM, 0, TITAN);
+        titanTap(h, C, M_SYM);
+        titanTap(h, SPACE, M_SYM);
+        titanTap(h, C, M_SYM);
+        h.physicalKeys.keyUp(SYM);
+        titanTap(h, W, 0);
+        assertEquals(2, switched[0]);
+        assertEquals(List.of("key down Ctrl", "key down c", "key up c", "key up Ctrl",
+                "key down Ctrl", "key down c", "key up c", "key up Ctrl",
+                "key down w", "key up w"), h.keys);
+        assertTrue(h.held.isEmpty());
+        assertEquals(0, h.physicalKeys.heldCount());
+
+        // Letting go of Sym first types no spaces.
+        h.reset();
+        h.physicalKeys.keyDown(SYM, M_SYM, 0, TITAN);
+        h.physicalKeys.keyDown(SPACE, M_SYM, 0, TITAN);
+        h.physicalKeys.keyUp(SYM);
+        h.physicalKeys.keyDown(SPACE, 0, 2, TITAN);
+        h.physicalKeys.keyUp(SPACE);
+        titanTap(h, W, 0);
+        assertEquals(List.of("key down w", "key up w"), h.keys);
+    }
 }

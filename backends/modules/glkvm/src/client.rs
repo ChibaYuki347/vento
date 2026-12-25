@@ -26,6 +26,9 @@ use std::time::{Duration, Instant};
 /// The keysym (Hyper_L, which no key here sends) of a shortcut key that is Cmd
 /// on a port with a Mac and Ctrl on any other.
 pub const SHORTCUT: u32 = 0xffed;
+/// The keysym (Hyper_R) of the whole shortcut that switches the language typed:
+/// Ctrl+Space on a port with a Mac and Alt+` on any other.
+pub const LANGUAGE: u32 = 0xffee;
 
 /// How often an idle connection is asked whether it is there. It also keeps
 /// the login from expiring.
@@ -37,8 +40,8 @@ const POLL: Duration = Duration::from_millis(500);
 /// can still be typed at or switched to another port.
 const PICTURE: Duration = Duration::from_secs(6);
 const NO_PICTURE: (usize, usize) = (1280, 720);
-/// How long a computer has after a switch to send a picture, and what in that
-/// time may still be the last computer's.
+/// How long a computer has after a switch to send a picture, and how much of
+/// that time what comes may still be the last computer's, on its way here.
 const SWITCHED: Duration = Duration::from_secs(5);
 const SETTLED: Duration = Duration::from_secs(1);
 /// How long the KVM's video input may be without a signal before that is said:
@@ -87,17 +90,14 @@ struct State {
 }
 
 impl State {
-    /// Whether the computer shown sends no picture, by when the last key frame
-    /// and the last frame of any kind came.
+    /// Whether the computer shown sends no picture, by when the last frame came.
     ///
     /// The KVM goes on showing the last computer's picture, or nothing new,
     /// which looks as if it had not switched.
-    fn no_picture(&self, now: Instant, key: Option<Instant>, frame: Option<Instant>) -> bool {
+    fn no_picture(&self, now: Instant, last: Option<Instant>) -> bool {
         let offline = self.offline.is_some_and(|since| now.duration_since(since) > OFFLINE);
         let unanswered = self.switched.is_some_and(|at| {
-            now.duration_since(at) > SWITCHED
-                && key.is_none_or(|key| key < at)
-                && frame.is_none_or(|frame| frame < at + SETTLED)
+            now.duration_since(at) > SWITCHED && last.is_none_or(|last| last < at + SETTLED)
         });
         offline || unanswered
     }
@@ -251,6 +251,16 @@ impl Client {
 
     pub fn key_down(&self, keysym: u32, id: i64) {
         if self.view_only.load(Ordering::Relaxed) {
+            return;
+        }
+        if keysym == LANGUAGE {
+            let (with, key) = match self.on_a_mac() {
+                true => ("ControlLeft", "Space"),
+                false => ("AltLeft", "Backquote"),
+            };
+            for (name, down) in [(with, true), (key, true), (key, false), (with, false)] {
+                self.key(name, down);
+            }
             return;
         }
         let keysym = match keysym {
@@ -651,8 +661,8 @@ impl Client {
             back: Back::new(),
             decoder: None,
             connected: false,
-            key: None,
             last: None,
+            asked: None,
             lost: None,
         };
         let started = Instant::now();
@@ -674,11 +684,7 @@ impl Client {
                     }
                 }
                 Some(Message::Binary(b)) if b.len() > 2 && b[0] == OP_FRAME => {
-                    let now = Some(Instant::now());
-                    screen.last = now;
-                    if b[1] != 0 {
-                        screen.key = now;
-                    }
+                    screen.last = Some(Instant::now());
                     screen.check(handler);
                     if screen.lost.is_none() {
                         screen.frame(b[1] != 0, &b[2..], handler);
@@ -733,9 +739,10 @@ struct Screen<'a> {
     back: Back,
     decoder: Option<Box<dyn Decoder>>,
     connected: bool,
-    /// When the last key frame came, and the last frame of any kind.
-    key: Option<Instant>,
+    /// When the last frame came.
     last: Option<Instant>,
+    /// The switch after which a frame was asked for.
+    asked: Option<Instant>,
     /// What is on screen in place of the picture of a computer sending none.
     lost: Option<String>,
 }
@@ -766,9 +773,17 @@ impl Screen<'_> {
             return;
         }
         let client = self.client;
+        let now = Instant::now();
+        let switched = client.state.lock().unwrap().switched;
+        // Once what comes is this computer's, in case one whose picture does
+        // not change has nothing more to send.
+        if switched != self.asked && switched.is_some_and(|at| now.duration_since(at) > SETTLED) {
+            self.asked = switched;
+            client.send(Out::KeyFrame);
+        }
         let lost = {
             let state = client.state.lock().unwrap();
-            state.no_picture(Instant::now(), self.key, self.last).then(|| {
+            state.no_picture(now, self.last).then(|| {
                 let port = match state.ports.len() {
                     0 | 1 => String::new(),
                     _ => format!(" from Port {}", state.active + 1),
@@ -907,6 +922,16 @@ mod tests {
         client.key_up(1);
         assert_eq!(sent(&from), ["+ControlLeft", "-ControlLeft", "key frame", "+MetaLeft", "-MetaLeft"]);
 
+        client.key_down(LANGUAGE, 1);
+        client.key_up(1);
+        assert_eq!(sent(&from), ["+ControlLeft", "+Space", "-Space", "-ControlLeft"]);
+        client.changed("switch", &json!({"summary": {"active_port": 0}}));
+        client.key_down(LANGUAGE, 1);
+        client.key_up(1);
+        assert_eq!(sent(&from), ["key frame", "+AltLeft", "+Backquote", "-Backquote", "-AltLeft"]);
+        client.changed("switch", &json!({"summary": {"active_port": 1}}));
+        sent(&from);
+
         client.set_macs("1, 3");
         client.key_down(SHORTCUT, 1);
         assert_eq!(sent(&from), ["+ControlLeft"], "the option overrides the name");
@@ -917,30 +942,29 @@ mod tests {
         let (client, _from) = client();
         three_ports(&client, 0);
         let online = |on: bool| client.changed("streamer", &json!({"streamer": {"source": {"online": on}}}));
-        let missing = |after: u64, key, frame| {
+        let missing = |after: u64, last| {
             let state = client.state.lock().unwrap();
-            state.no_picture(Instant::now() + Duration::from_secs(after), key, frame)
+            state.no_picture(Instant::now() + Duration::from_secs(after), last)
         };
         let before = Some(Instant::now());
         online(false);
-        assert!(!missing(60, None, None), "it never had a signal to lose");
+        assert!(!missing(60, None), "it never had a signal to lose");
         online(true);
         online(false);
-        assert!(!missing(1, None, None));
-        assert!(missing(4, None, None));
+        assert!(!missing(1, None));
+        assert!(missing(4, None));
         client.changed("streamer", &json!({"streamer": null}));
-        assert!(missing(4, None, None), "an event without it changes nothing");
+        assert!(missing(4, None), "an event without it changes nothing");
         online(true);
-        assert!(!missing(60, None, None));
+        assert!(!missing(60, None));
 
         client.changed("switch", &json!({"summary": {"active_port": 1}}));
         let after = Some(Instant::now());
-        assert!(!missing(4, before, before));
-        assert!(missing(6, before, before));
-        assert!(missing(6, before, after), "the last computer's, on its way");
-        assert!(!missing(6, after, after));
+        assert!(!missing(4, before));
+        assert!(missing(6, before));
+        assert!(missing(6, after), "the last computer's, on its way");
         let later = after.map(|at| at + Duration::from_secs(2));
-        assert!(!missing(6, before, later));
+        assert!(!missing(6, later));
     }
 
     #[test]

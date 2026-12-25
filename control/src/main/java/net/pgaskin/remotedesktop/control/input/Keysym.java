@@ -26,6 +26,8 @@ public final class Keysym {
     public static final int SUPER_R = 0xffec;
     /** No key here: Ctrl or Cmd, as the KVM backend knows which computer it shows. */
     public static final int HYPER_L = 0xffed;
+    /** Nor here: the KVM backend's shortcut for switching the language typed. */
+    public static final int HYPER_R = 0xffee;
     public static final int ISO_LEVEL3_SHIFT = 0xfe03;    // 65027, AltGr / macOS Option
 
     // Editing and navigation.

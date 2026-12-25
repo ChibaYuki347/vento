@@ -40,6 +40,7 @@ import net.pgaskin.remotedesktop.control.input.GestureRecognizer;
 import net.pgaskin.remotedesktop.control.input.KeySink;
 import net.pgaskin.remotedesktop.control.input.MouseOverlay;
 import net.pgaskin.remotedesktop.control.input.KeySurface;
+import net.pgaskin.remotedesktop.control.input.Keysym;
 import net.pgaskin.remotedesktop.control.input.PhysicalKeyboard;
 import net.pgaskin.remotedesktop.control.input.PhysicalMouse;
 import net.pgaskin.remotedesktop.control.input.RegionSink;
@@ -302,6 +303,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         surface = new KeySurface(new GestureRecognizer(cfg, cursor.newButtonSource(), this, scheduler),
                 scheduler);
         keys.setSymTap(surface::click);
+        keys.setLanguageKey(this::switchLanguage);
         chrome = new Chrome(cfg);
         chrome.attach(keyboard);
         // Only now: a change notification asks the chrome for a ripple, and the
@@ -357,6 +359,14 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         final List<ExtensionKeyboard.Key> keys = new ArrayList<>(AppSettings.twoLineKeys(ctx)
                 ? ExtensionKeyboard.twoLineKeys()
                 : ExtensionKeyboard.standardKeys());
+        // Beside Enter, so that it is on screen without scrolling the row.
+        for (int i = 0; i < keys.size(); i++) {
+            if (keys.get(i).keysym() == Keysym.RETURN) {
+                keys.add(i, ExtensionKeyboard.Key.action("あ/A", null, ACTION_LANGUAGE,
+                        keys.get(i).group()));
+                break;
+            }
+        }
         if (!AppSettings.macKeys(ctx)) {
             keys.removeIf(k -> "Option".equals(k.label()) || "CMD".equals(k.label()));
         }
@@ -1045,12 +1055,36 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         });
     }
 
+    private static final String ACTION_LANGUAGE = "language";
+
+    private int[] languageKeys = {};
+
+    /** The shortcut that switches the language typed there, as keysyms. */
+    public void setLanguageKeys(int... keysyms) {
+        languageKeys = keysyms;
+    }
+
+    /** Presses {@link #setLanguageKeys} in order and lets go in reverse. */
+    private void switchLanguage() {
+        final int id = KeySink.ID_EXTENSION_KEYBOARD + 0xfff0;
+        for (int i = 0; i < languageKeys.length; i++) {
+            keyDown(languageKeys[i], id + i);
+        }
+        for (int i = languageKeys.length - 1; i >= 0; i--) {
+            keyUp(id + i);
+        }
+    }
+
     /**
-     * The row's only action key, which types the clipboard rather than sending
-     * Ctrl+V ({@link PasteTyper}).
+     * The row's action keys: one switches the language, and the other types the
+     * clipboard rather than sending Ctrl+V ({@link PasteTyper}).
      */
     @Override
     public void keyAction(String name) {
+        if (ACTION_LANGUAGE.equals(name)) {
+            switchLanguage();
+            return;
+        }
         if (!ExtensionKeyboard.ACTION_PASTE.equals(name)) {
             return;
         }

@@ -91,6 +91,9 @@ public final class PhysicalKeyboard {
     private int symKeysym = Keysym.CONTROL_L;
     private Consumer<Button> symTap;     // or null
     private boolean symPending;          // held, and not yet sent: it may be a click
+    private Runnable language;           // Sym+Space, or null
+    private boolean languageHeld;        // its Space is still down
+    private boolean symSpent;            // held, and only sent again for another key
     private boolean altDown;             // held now
     private boolean altUsed;             // and has chosen a character since it went down
     private boolean altNext;             // tapped: the next key gets the symbol
@@ -108,14 +111,23 @@ public final class PhysicalKeyboard {
      * digit row, no Ctrl and no Tab or Escape. There Alt chooses the symbol
      * printed on a key, so it is a level and never the far end's Alt: held for
      * as many as wanted, or tapped for the next key alone. Sym is held as the
-     * shortcut modifier ({@link #setSymKeysym}), Alt+Space is Tab and
-     * Alt+Backspace is Escape.
+     * shortcut modifier ({@link #setSymKeysym}), Alt+Space is Tab,
+     * Alt+Backspace is Escape and Sym+Space is {@link #setLanguageKey}.
      */
     public void setCompact(boolean on) {
         if (compact != on) {
             compact = on;
-            altDown = altUsed = altNext = symPending = false;
+            altDown = altUsed = altNext = symPending = symSpent = languageHeld = false;
         }
+    }
+
+    /**
+     * Told of Sym+Space, instead of the far end: the languages are switched
+     * with a different shortcut on each system, and this keyboard has not the
+     * keys for all of them.
+     */
+    public void setLanguageKey(Runnable onKey) {
+        language = onKey;
     }
 
     /**
@@ -193,8 +205,23 @@ public final class PhysicalKeyboard {
             symPending |= repeat == 0;
             return true;
         }
-        if (symPending && !reserved(keyCode)) {
+        if (compact && keyCode == KEY_SPACE && languageHeld) {
+            return true; // a repeat
+        }
+        if (compact && keyCode == KEY_SPACE && language != null
+                && (symPending || symSpent || held[KEY_SYM] != 0)
+                && !altDown && !altNext && (metaState & META_SHIFT) == 0) {
+            // Not with Sym held at the far end as Ctrl, if it already is.
+            if (held[KEY_SYM] != 0) {
+                keyUp(KEY_SYM);
+            }
             symPending = false;
+            symSpent = languageHeld = true;
+            language.run();
+            return true;
+        }
+        if ((symPending || symSpent) && !reserved(keyCode)) {
+            symPending = symSpent = false;
             press(KEY_SYM, symKeysym);
         }
         final int keysym = compact ? compactKeysym(keyCode, metaState, chars)
@@ -234,6 +261,14 @@ public final class PhysicalKeyboard {
             // A second tap changes one's mind.
             altNext = altDown && !altUsed && !altNext;
             altDown = false;
+            return 0;
+        }
+        if (languageHeld && keyCode == KEY_SPACE) {
+            languageHeld = false;
+            return 0;
+        }
+        if (symSpent && keyCode == KEY_SYM) {
+            symSpent = false;
             return 0;
         }
         if (symPending && keyCode == KEY_SYM) {
@@ -353,7 +388,7 @@ public final class PhysicalKeyboard {
             }
         }
         heldCount = 0;
-        altDown = altUsed = altNext = symPending = false;
+        altDown = altUsed = altNext = symPending = symSpent = languageHeld = false;
         changed();
     }
 

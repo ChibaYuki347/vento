@@ -34,7 +34,7 @@ pub static OPTIONS: &[Spec] = &[
     text(
         "MacPorts",
         "Mac ports",
-        "Port numbers with a Mac, like 2 or 1,3, where Sym is Cmd. Empty: ports with \"mac\" in their name.",
+        "Port numbers with a Mac, like 2 or 1,3, where Sym is Cmd and あ/A is Ctrl+Space. Empty: ports with \"mac\" in their name.",
         "",
         Scope::Connection,
         true,

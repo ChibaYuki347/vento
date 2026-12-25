@@ -222,6 +222,14 @@ public final class SessionActivity extends Activity
         // A KVM may be showing either, and its backend knows which.
         view.setSymKeysym("glkvm".equals(backendId()) ? Keysym.HYPER_L
                 : mac ? Keysym.SUPER_L : Keysym.CONTROL_L);
+        // What switches between Japanese and English with a US keyboard.
+        if ("glkvm".equals(backendId())) {
+            view.setLanguageKeys(Keysym.HYPER_R);
+        } else if (mac) {
+            view.setLanguageKeys(Keysym.CONTROL_L, ' ');
+        } else {
+            view.setLanguageKeys(Keysym.ALT_L, '`');
+        }
         view.setEdgeScrollScale(mac ? 1 : 5);
         view.setMachineButton("glkvm".equals(backendId()));
         // The setting, or --ez hud true for a session started from the command
