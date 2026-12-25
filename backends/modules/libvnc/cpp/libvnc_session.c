@@ -57,6 +57,8 @@
 #include <vento/log.h>
 #include <vento/text.h>
 
+#include "apple_pasteboard.h"
+
 #define TAG "LibVnc"
 #define LOGI(...) vento_log(VENTO_LOG_INFO, TAG, __VA_ARGS__)
 
@@ -546,6 +548,15 @@ static void onCutText(rfbClient *cl, const char *text, int len) {
     free(utf8);
 }
 
+static void onAppleText(rfbClient *cl, const char *utf8) {
+    Session *s = sessionOf(cl);
+    s->cb.clipboard(s->cb.user, utf8);
+}
+
+static void registerApple(void) {
+    vento_apple_register(onAppleText);
+}
+
 /* Blocks the protocol thread until the prompt is answered, by design: the
    answer comes from a dialog shown to the user. */
 static int askCredentials(Session *s, int needsUserName) {
@@ -994,7 +1005,9 @@ static void runCmd(Session *s, Cmd *c) {
             s->nkeys = 0;
             break;
         case CMD_CLIPBOARD:
-            if (cl && c->text && !s->viewOnly) {
+            if (cl && c->text && !s->viewOnly && vento_apple_is_mac(cl)) {
+                vento_apple_send(cl, c->text);
+            } else if (cl && c->text && !s->viewOnly) {
                 /* ClientCutText is Latin-1, and the string arrives as UTF-8. */
                 char *latin1 = utf8ToLatin1(c->text);
                 if (latin1) {
@@ -1290,6 +1303,8 @@ static void *protocolThread(void *arg) {
     /* A failed handshake frees the client; `initClient` unpublishes it
        first, so that neither teardown call reads a freed client. */
     forgetLastError();
+    static pthread_once_t appleOnce = PTHREAD_ONCE_INIT;
+    pthread_once(&appleOnce, registerApple);
     const int connected = initClient(s, cl);
     if (!connected) {
         pthread_mutex_lock(&s->lock);
@@ -1302,6 +1317,9 @@ static void *protocolThread(void *arg) {
     }
 
     publishFacts(s, cl);
+    if (vento_apple_is_mac(cl)) {
+        vento_apple_start(cl);
+    }
 
     /* An IPv6 literal is bracketed, as it would be typed, so that it stays
        readable with a port after it. */

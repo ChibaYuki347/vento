@@ -8,7 +8,7 @@
 The stand-in offers the security types macOS does and implements type 30
 (Apple Remote Desktop: Diffie-Hellman, MD5, AES-128-ECB) with Python's own
 integers and the openssl command, sharing no code with the client, then
-serves a 16x16 desktop. Standard library only.
+serves a 16x16 desktop and Apple's clipboard messages. Standard library only.
 """
 import hashlib
 import secrets
@@ -17,6 +17,7 @@ import struct
 import subprocess
 import sys
 import threading
+import zlib
 
 # What a current Mac mini was seen to offer (December 2026), in its order.
 TYPES = bytes([6, 30, 33, 36, 31, 32, 35])
@@ -42,6 +43,60 @@ def recv(c, n):
 
 def cstr(b):
     return b.split(b"\0", 1)[0].decode()
+
+
+def counted(b):
+    return struct.pack(">I", len(b)) + b
+
+
+def archive(text):
+    """What a Mac has after a copy: a picture, with tags, and the text."""
+    def flavour(name, tags, data):
+        return (counted(name) + bytes(4) + struct.pack(">I", len(tags) // 2)
+                + b"".join(map(counted, tags)) + counted(data))
+    return (struct.pack(">I", 2) + flavour(b"public.png", [b"tag", b"value"], b"\x89PNG" * 9)
+            + flavour(b"public.utf8-plain-text", [], text))
+
+
+def pasteboard_message(flags, plain):
+    z = zlib.compressobj()
+    packed = z.compress(plain) + z.flush(zlib.Z_SYNC_FLUSH)
+    return struct.pack(">BBBB4xII", 0x1F, 0, flags, 0, len(plain), len(packed)) + packed
+
+
+def pasteboard(c, seen):
+    """The client's messages, until it leaves."""
+    fixed = {0: 20, 3: 10, 4: 8, 5: 6, 0x0B: 8, 0x15: 8}
+    seen["messages"] = messages = []
+    while True:
+        kind = recv(c, 1)[0]
+        if kind in fixed:
+            body = recv(c, fixed[kind] - 1)
+        elif kind == 2:
+            body = recv(c, 3)
+            recv(c, 4 * struct.unpack(">H", body[1:])[0])
+        elif kind == 0x21:
+            body = recv(c, 3)
+            body += recv(c, struct.unpack(">H", body[1:])[0])
+        elif kind == 0x1F:
+            body = recv(c, 15)
+            size, packed = struct.unpack(">II", body[7:])
+            packed = recv(c, packed)
+            z = zlib.decompressobj()
+            plain = z.decompress(packed)
+            seen["sent"] = plain if len(plain) == size and not z.eof else b"a wrong size, or an end"
+        else:
+            seen["unexpected"] = kind
+            return
+        if kind > 5:
+            messages.append((kind, body))
+        if kind == 0x15:
+            # A status to ignore, one too short to be one, then a copy.
+            c.sendall(struct.pack(">BBHHH", 0x14, 0, 4, 0, 1) + struct.pack(">BBH", 0x14, 0, 2) + bytes(2)
+                      + struct.pack(">BBHHH", 0x14, 0, 6, 0, 2) + bytes(2))
+        elif kind == 0x0B:
+            promises = body[0] & 1
+            c.sendall(pasteboard_message(promises, archive(b"" if promises else seen["copied"].encode())))
 
 
 def serve(listener, prime, accept, seen):
@@ -74,22 +129,21 @@ def serve(listener, prime, accept, seen):
                       + struct.pack(">I", 4) + b"fake")
             seen["session"] = True
             c.settimeout(3)
-            while c.recv(4096):
-                pass
+            pasteboard(c, seen)
         except (EOFError, OSError) as e:
             seen["end"] = repr(e)
 
 
-def run(probe, user, password, accept, prime=PRIME):
-    seen = {}
+def run(probe, user, password, accept, prime=PRIME, copied="", extra=()):
+    seen = {"copied": copied}
     with socket.create_server(("127.0.0.1", 0)) as listener:
         listener.settimeout(20)
         t = threading.Thread(target=serve, args=(listener, prime, accept, seen), daemon=True)
         t.start()
         p = subprocess.run(
             [probe, f"127.0.0.1::{listener.getsockname()[1]}", "--user", user, "--password", password,
-             "--seconds", "1", "--connect-timeout", "15"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=40, text=True, errors="replace")
+             "--seconds", "1", "--connect-timeout", "15", *extra],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=40, encoding="utf-8", errors="replace")
         t.join(10)
     return seen, p
 
@@ -112,6 +166,18 @@ def main():
         check(f"login, password of {len(password.encode())} bytes",
               seen.get("type") == 30 and seen.get("session") and p.returncode >= 0, seen, p)
     check("a new key pair per login", len(pubs) == 3, pubs, p)
+
+    here, there = "端末のクリップボード 📋", "Macでコピー"
+    seen, p = run(probe, "yuki", "secret", ("yuki", "secret"), copied=there,
+                  extra=["--clipboard", here, "--seconds", "3"])
+    kinds = [kind for kind, _ in seen.get("messages", [])]
+    check("the Mac is asked to tell of copies, once logged in", kinds[:2] == [0x21, 0x15]
+          and seen["messages"][0][1][33 + 2] == 0x08, seen, p)
+    check("a copy there is looked at, then fetched",
+          [body[0] for kind, body in seen["messages"] if kind == 0x0B] == [1, 0], seen, p)
+    check("text copied there arrives", f'"{there}"' in p.stdout, seen, p)
+    check("text copied here is sent as the Mac's own is", seen.get("sent") == struct.pack(">I", 1)
+          + counted(b"public.utf8-plain-text") + bytes(8) + counted(here.encode()), seen, p)
 
     seen, p = run(probe, "yuki", "wrong", ("yuki", "right"))
     check("wrong password is refused, not a crash",
