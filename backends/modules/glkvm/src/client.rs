@@ -37,6 +37,13 @@ const POLL: Duration = Duration::from_millis(500);
 /// can still be typed at or switched to another port.
 const PICTURE: Duration = Duration::from_secs(6);
 const NO_PICTURE: (usize, usize) = (1280, 720);
+/// How long a computer has after a switch to send a picture, and what in that
+/// time may still be the last computer's.
+const SWITCHED: Duration = Duration::from_secs(5);
+const SETTLED: Duration = Duration::from_secs(1);
+/// How long the KVM's video input may be without a signal before that is said:
+/// a switch and a change of resolution interrupt it as well.
+const OFFLINE: Duration = Duration::from_secs(3);
 /// How long the login may wait for a tap on the KVM's own screen.
 const APPROVAL: Duration = Duration::from_secs(120);
 
@@ -70,6 +77,30 @@ enum Out {
 struct State {
     ports: Vec<String>,
     active: usize,
+    /// Which ports have a video signal, where the KVM says.
+    links: Vec<bool>,
+    /// When the computer shown was switched to.
+    switched: Option<Instant>,
+    /// Whether the video input has had a signal, and since when it has none.
+    was_online: bool,
+    offline: Option<Instant>,
+}
+
+impl State {
+    /// Whether the computer shown sends no picture, by when the last key frame
+    /// and the last frame of any kind came.
+    ///
+    /// The KVM goes on showing the last computer's picture, or nothing new,
+    /// which looks as if it had not switched.
+    fn no_picture(&self, now: Instant, key: Option<Instant>, frame: Option<Instant>) -> bool {
+        let offline = self.offline.is_some_and(|since| now.duration_since(since) > OFFLINE);
+        let unanswered = self.switched.is_some_and(|at| {
+            now.duration_since(at) > SWITCHED
+                && key.is_none_or(|key| key < at)
+                && frame.is_none_or(|frame| frame < at + SETTLED)
+        });
+        offline || unanswered
+    }
 }
 
 #[derive(Default)]
@@ -160,6 +191,13 @@ impl Client {
     pub fn ports(&self) -> (Vec<String>, usize) {
         let state = self.state.lock().unwrap();
         (state.ports.clone(), state.active)
+    }
+
+    /// Whether the KVM says that a port has no video signal. Only believed
+    /// where it reports one for some other port.
+    pub fn without_signal(&self, port: usize) -> bool {
+        let state = self.state.lock().unwrap();
+        state.links.len() == state.ports.len() && state.links.contains(&true) && !state.links[port]
     }
 
     pub fn set_layout(&self, layout: Layout) {
@@ -564,15 +602,37 @@ impl Client {
                         .collect();
                     log::info!("the KVM has {} ports", state.ports.len());
                 }
+                if let Some(links) = event["video"]["links"].as_array() {
+                    state.links = links.iter().map(|l| l.as_bool().unwrap_or(true)).collect();
+                    log::info!("video signals: {:?}", state.links);
+                }
                 if let Some(active) = event["summary"]["active_port"].as_u64() {
                     let active = active as usize;
                     let moved = state.active != active;
                     state.active = active;
+                    if moved {
+                        state.switched = Some(Instant::now());
+                    }
                     drop(state);
                     log::info!("the KVM shows port {active}");
                     if moved {
                         self.send(Out::KeyFrame);
                     }
+                }
+            }
+            "streamer" => {
+                if let Some(online) = event["streamer"]["source"]["online"].as_bool() {
+                    let mut state = self.state.lock().unwrap();
+                    if online == (state.offline.is_some() || !state.was_online) {
+                        log::info!("video input: {}", if online { "signal" } else { "no signal" });
+                    }
+                    // Only after a signal: a KVM that never reports one is
+                    // not to blank a picture that is there.
+                    state.was_online |= online;
+                    state.offline = match online || !state.was_online {
+                        true => None,
+                        false => state.offline.or_else(|| Some(Instant::now())),
+                    };
                 }
             }
             "hid" => {
@@ -591,8 +651,12 @@ impl Client {
             back: Back::new(),
             decoder: None,
             connected: false,
+            key: None,
+            last: None,
+            lost: None,
         };
         let started = Instant::now();
+        self.state.lock().unwrap().switched.get_or_insert(started);
         let mut heard = started;
         let mut relative = false;
         loop {
@@ -610,7 +674,15 @@ impl Client {
                     }
                 }
                 Some(Message::Binary(b)) if b.len() > 2 && b[0] == OP_FRAME => {
-                    screen.frame(b[1] != 0, &b[2..], handler);
+                    let now = Some(Instant::now());
+                    screen.last = now;
+                    if b[1] != 0 {
+                        screen.key = now;
+                    }
+                    screen.check(handler);
+                    if screen.lost.is_none() {
+                        screen.frame(b[1] != 0, &b[2..], handler);
+                    }
                 }
                 _ => {}
             }
@@ -619,6 +691,7 @@ impl Client {
                 self.info.lock().unwrap().encoding = "No picture from the KVM".into();
                 screen.resize(NO_PICTURE, handler);
             }
+            screen.check(handler);
             if screen.connected && relative != self.is_relative() {
                 relative = !relative;
                 handler.pointer_mode(relative);
@@ -660,6 +733,11 @@ struct Screen<'a> {
     back: Back,
     decoder: Option<Box<dyn Decoder>>,
     connected: bool,
+    /// When the last key frame came, and the last frame of any kind.
+    key: Option<Instant>,
+    last: Option<Instant>,
+    /// What is on screen in place of the picture of a computer sending none.
+    lost: Option<String>,
 }
 
 impl Screen<'_> {
@@ -679,6 +757,44 @@ impl Screen<'_> {
             handler.status(None);
             handler.connected(w, h);
         }
+    }
+
+    /// Clears the screen where the computer shown sends no picture, and says so
+    /// until it does.
+    fn check(&mut self, handler: &mut dyn Handler) {
+        if !self.connected {
+            return;
+        }
+        let client = self.client;
+        let lost = {
+            let state = client.state.lock().unwrap();
+            state.no_picture(Instant::now(), self.key, self.last).then(|| {
+                let port = match state.ports.len() {
+                    0 | 1 => String::new(),
+                    _ => format!(" from Port {}", state.active + 1),
+                };
+                format!("No picture{port}.\nThe computer may be asleep: press a key to wake it.")
+            })
+        };
+        if lost == self.lost {
+            return;
+        }
+        handler.status(lost.as_deref());
+        match (&self.lost, &lost) {
+            (None, Some(_)) => {
+                let (w, h) = self.size();
+                client.framebuffer.write().unwrap().resize(w, h);
+                self.back.resize(w, h);
+                self.decoder = None;
+                client.info.lock().unwrap().encoding = "No picture from the KVM".into();
+                handler.damaged(0, 0, w, h);
+                handler.frame_end();
+            }
+            // The decoder starts over, which takes a key frame.
+            (Some(_), None) => client.send(Out::KeyFrame),
+            _ => {}
+        }
+        self.lost = lost;
     }
 
     fn frame(&mut self, key: bool, data: &[u8], handler: &mut dyn Handler) {
@@ -794,6 +910,48 @@ mod tests {
         client.set_macs("1, 3");
         client.key_down(SHORTCUT, 1);
         assert_eq!(sent(&from), ["+ControlLeft"], "the option overrides the name");
+    }
+
+    #[test]
+    fn a_computer_without_a_picture() {
+        let (client, _from) = client();
+        three_ports(&client, 0);
+        let online = |on: bool| client.changed("streamer", &json!({"streamer": {"source": {"online": on}}}));
+        let missing = |after: u64, key, frame| {
+            let state = client.state.lock().unwrap();
+            state.no_picture(Instant::now() + Duration::from_secs(after), key, frame)
+        };
+        let before = Some(Instant::now());
+        online(false);
+        assert!(!missing(60, None, None), "it never had a signal to lose");
+        online(true);
+        online(false);
+        assert!(!missing(1, None, None));
+        assert!(missing(4, None, None));
+        client.changed("streamer", &json!({"streamer": null}));
+        assert!(missing(4, None, None), "an event without it changes nothing");
+        online(true);
+        assert!(!missing(60, None, None));
+
+        client.changed("switch", &json!({"summary": {"active_port": 1}}));
+        let after = Some(Instant::now());
+        assert!(!missing(4, before, before));
+        assert!(missing(6, before, before));
+        assert!(missing(6, before, after), "the last computer's, on its way");
+        assert!(!missing(6, after, after));
+        let later = after.map(|at| at + Duration::from_secs(2));
+        assert!(!missing(6, before, later));
+    }
+
+    #[test]
+    fn ports_without_a_signal() {
+        let (client, _from) = client();
+        three_ports(&client, 0);
+        assert!(!client.without_signal(2), "not said");
+        client.changed("switch", &json!({"video": {"links": [false, false, false]}}));
+        assert!(!client.without_signal(2), "not believed");
+        client.changed("switch", &json!({"video": {"links": [true, true, false]}}));
+        assert!(client.without_signal(2) && !client.without_signal(0));
     }
 
     #[test]

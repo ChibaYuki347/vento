@@ -403,6 +403,8 @@ public final class SessionActivity extends Activity
     private String statusLineText;
     /** Whether the panel keeps a line for the status line: while connecting. */
     private boolean statusLineKept;
+    /** Whether a status line is about the desktop on screen, not a wait for one. */
+    private boolean statusOfDesktop;
     private View scrim;
     private View loading;
 
@@ -438,6 +440,7 @@ public final class SessionActivity extends Activity
             prompts.status(null);
         }
         statusLineKept = s.working();
+        statusOfDesktop = state == Backend.State.CONNECTED;
         showStatusLine();
         statusPanel.setVisibility(panel);
         scrim.setVisibility(panel);
@@ -450,6 +453,13 @@ public final class SessionActivity extends Activity
     @Override
     public void statusLine(String text) {
         statusLineText = text == null || text.isEmpty() ? null : text;
+        if (statusOfDesktop && statusPanel != null) {
+            // On its own and without the scrim: the desktop still takes keys
+            // and touches, which may be what brings its picture back.
+            statusText.setText(statusLineText);
+            statusPanel.setVisibility(statusLineText != null ? View.VISIBLE : View.GONE);
+            return;
+        }
         showStatusLine();
         // The prompt covers the panel, so it shows the line as well.
         if (prompts != null) {

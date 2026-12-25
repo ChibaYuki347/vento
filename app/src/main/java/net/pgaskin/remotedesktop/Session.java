@@ -616,7 +616,8 @@ public final class Session implements Backend.Listener, Prompt.Handler {
     @Override
     public void status(String text) {
         assertMain("status");
-        if (closed || state == Backend.State.CONNECTED || state == Backend.State.CLOSED) {
+        if (closed || state == Backend.State.CLOSED
+                || (state == Backend.State.CONNECTED && !backend.statusWhileConnected())) {
             return;
         }
         statusLine = text == null || text.isEmpty() ? null : text;

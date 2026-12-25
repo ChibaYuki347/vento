@@ -151,8 +151,13 @@ impl Backend for GlKvm {
         facts.push(ConnectionFact::of(Field::Security, "Security", &info.security));
         facts.push(ConnectionFact::of(Field::Encoding, "Encoding", &info.encoding));
         facts.extend(self.traffic().map(ConnectionFact::data));
-        for (label, name) in PORTS.into_iter().zip(&ports) {
-            facts.push(ConnectionFact::diagnostic(Field::Other, label, name));
+        for (port, (label, name)) in PORTS.into_iter().zip(&ports).enumerate() {
+            let value = match (client.without_signal(port), name.is_empty()) {
+                (false, _) => name.clone(),
+                (true, true) => "no signal".into(),
+                (true, false) => format!("{name} · no signal"),
+            };
+            facts.push(ConnectionFact::diagnostic(Field::Other, label, &value));
         }
         facts
     }

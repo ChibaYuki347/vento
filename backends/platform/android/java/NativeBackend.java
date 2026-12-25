@@ -235,6 +235,11 @@ public final class NativeBackend implements Backend {
         default String credentialsHint() {
             return "";
         }
+
+        /** {@link Backend#statusWhileConnected}. */
+        default boolean statusWhileConnected() {
+            return false;
+        }
     }
 
     private final String tag;
@@ -393,6 +398,11 @@ public final class NativeBackend implements Backend {
     @Override
     public int desktopHeight() {
         return desktopHeight;
+    }
+
+    @Override
+    public boolean statusWhileConnected() {
+        return hooks.statusWhileConnected();
     }
 
     @Override

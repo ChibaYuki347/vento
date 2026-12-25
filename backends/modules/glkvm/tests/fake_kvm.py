@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Vento Titan contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A stand-in for a GL.iNet KVM: kvmd's login, input and picture sockets as
-gl-inet/glkvm has them, with three computers. Prints its port, then a line for
+gl-inet/glkvm has them, with three computers and one that is asleep. Prints its port, then a line for
 each thing it is sent."""
 
 import base64
@@ -81,8 +81,9 @@ class Kvm(BaseHTTPRequestHandler):
         if self.path == "/api/ws?stream=1":
             control = self
             self.event("hid", {"mouse": {"absolute": True}})
-            ports = [{"name": n} for n in ("desk-pc", "mac-studio", "work-pc")]
-            self.event("switch", {"model": {"ports": ports}, "summary": {"active_port": active}})
+            ports = [{"name": n} for n in ("desk-pc", "mac-studio", "work-pc", "asleep")]
+            self.event("switch", {"model": {"ports": ports}, "summary": {"active_port": active},
+                                  "video": {"links": [True, True, True, False]}})
             self.frame(9, b"there?")
             self.serve(self.input)
         elif self.path == "/api/media/ws":
@@ -124,6 +125,8 @@ class Kvm(BaseHTTPRequestHandler):
         if op == 1 and json.loads(data) == {"event_type": "start", "event": {"type": "video", "format": "h264"}}:
             say("start")
         elif data != b"\x01":
+            return
+        if active not in SIZES:
             return
         key = b"\x01\x01\0\0\0\1" + bytes.fromhex(SIZES[active]) + b"\0\0\0\1\x65" + bytes(500)
         # In two pieces, as a server may.

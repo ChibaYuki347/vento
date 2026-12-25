@@ -89,6 +89,9 @@ impl Handler for App {
         let _ = self.events.send(format!("damaged {w}x{h}"));
     }
     fn frame_end(&mut self) {}
+    fn status(&mut self, text: Option<&str>) {
+        let _ = self.events.send(format!("status {}", text.unwrap_or("none").lines().next().unwrap()));
+    }
     fn cursor(&mut self, _: &[u32], _: usize, _: usize, _: i32, _: i32) {}
     fn clipboard(&mut self, _: &str) {}
     fn credentials(&mut self, _: bool) -> Option<Credentials> {
@@ -136,7 +139,7 @@ fn a_session_from_the_login_to_another_computer() {
     let (_, _, words) = client.framebuffer().read().unwrap().thumbnail(1000).unwrap();
     assert_eq!(words[0], 5 + 50, "the last frame is the one on screen");
 
-    assert_eq!(client.ports(), (["desk-pc", "mac-studio", "work-pc"].map(String::from).to_vec(), 0));
+    assert_eq!(client.ports(), (["desk-pc", "mac-studio", "work-pc", "asleep"].map(String::from).to_vec(), 0));
     client.key_down(SHORTCUT, 1);
     client.key_down('c' as u32, 2);
     client.key_up(2);
@@ -152,6 +155,23 @@ fn a_session_from_the_login_to_another_computer() {
     assert_eq!(client.ports().1, 1);
     client.key_down(SHORTCUT, 1);
     kvm.expect(&["key MetaLeft down"]);
+
+    // Nothing comes from this one: the last computer's picture goes, and what
+    // is typed still reaches it.
+    assert!(client.without_signal(3) && !client.without_signal(1));
+    client.show_port(3);
+    kvm.expect(&["key MetaLeft up", "port 3"]);
+    wait("status No picture from Port 4.");
+    wait("damaged 2560x1440");
+    let (_, _, words) = client.framebuffer().read().unwrap().thumbnail(1000).unwrap();
+    assert_eq!(words[0], 0xff00_0000);
+    client.key_down('a' as u32, 3);
+    client.key_up(3);
+    kvm.expect(&["key KeyA down", "key KeyA up"]);
+    client.show_port(0);
+    kvm.expect(&["port 0"]);
+    wait("status none");
+    wait("size 1920x1080");
 
     runtime::Client::close(&*client);
     assert!(matches!(session.join().unwrap(), Err(Error::Closed)));

@@ -88,7 +88,8 @@ public interface Backend {
          * Main thread. What the connection is waiting for while it connects
          * (a far end whose user has to accept the session, a retry), as a
          * line under "Connecting to …", or null to clear it. Only meaningful
-         * in {@code CONNECTING}: a screen drops it on {@code CONNECTED} and
+         * in {@code CONNECTING}, except for a backend with
+         * {@link Backend#statusWhileConnected}: a screen drops it on {@code CONNECTED} and
          * {@code CLOSED}. A default, since only some backends have one.
          */
         default void status(String text) {
@@ -172,6 +173,15 @@ public interface Backend {
      * per backend and the question does not.
      */
     boolean viewOnly();
+
+    /**
+     * Whether {@link Listener#status} is also shown while connected, as what
+     * is wrong with the desktop. Most send it from a thread that may be late,
+     * so it is dropped unless a backend says it clears its own.
+     */
+    default boolean statusWhileConnected() {
+        return false;
+    }
 
     /**
      * Whether the far end's sound is playing right now: {@link
