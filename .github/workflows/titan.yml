@@ -20,6 +20,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  control:
+    name: Input tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: gradle
+      - run: ./gradlew :control:test
+
+  mac-auth:
+    name: Mac login test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build nasm m4 zlib1g-dev libswscale-dev
+      - name: Install the Meson backends/build.gradle pins
+        run: |
+          set -euo pipefail
+          version=$(sed -n "s/^ *mesonVersion *= *'\(.*\)'/\1/p" backends/build.gradle)
+          sha256=$(sed -n "s/^ *mesonSha256 *= *'\(.*\)'/\1/p" backends/build.gradle)
+          curl -fsSLo meson.tar.gz "https://github.com/mesonbuild/meson/releases/download/$version/meson-$version.tar.gz"
+          echo "$sha256  meson.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/meson" && tar -C "$RUNNER_TEMP/meson" --strip-components=1 -xf meson.tar.gz
+          echo "MESON=$RUNNER_TEMP/meson/meson.py" >> "$GITHUB_ENV"
+      - run: ./patch.sh -n
+      - run: python3 "$MESON" setup build/host -Dbackends=libvnc -Dprobes=true
+      - run: python3 "$MESON" compile -C build/host
+      - run: python3 scripts/testmacauth/test.py build/host/backends/modules/libvnc/cpp/vento_libvnc_probe
+
   apk:
     name: APK
     runs-on: ubuntu-latest
@@ -32,13 +66,18 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: gradle
-      - run: ./gradlew :control:test
       - run: yes | ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager --licenses; ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager 'ndk;28.2.13676358' 'build-tools;36.0.0'
       - run: sudo apt-get update && sudo apt-get install -y ninja-build # for Meson, which Gradle fetches
       - run: ./patch.sh -n
       - run: ./gradlew :backends:fetchCryptoSources
       - run: rustup toolchain install # install the toolchain pinned by rust-toolchain.toml
+      - uses: actions/cache@v6
+        id: cargo-ndk
+        with:
+          path: ~/.cargo/bin/cargo-ndk*
+          key: cargo-ndk-4.1.2-${{ runner.os }}
       - run: cargo install cargo-ndk@4.1.2
+        if: steps.cargo-ndk.outputs.cache-hit != 'true'
       # Android only installs an update signed with the same key. Without the
       # secret each run gets a new throwaway key, and the app has to be
       # uninstalled before the next build can be installed.
