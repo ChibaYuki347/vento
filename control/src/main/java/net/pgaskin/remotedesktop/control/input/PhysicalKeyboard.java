@@ -7,6 +7,7 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 
 import java.util.Arrays;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 /**
@@ -88,6 +89,8 @@ public final class PhysicalKeyboard {
     private static final int KEY_ALT = 57, KEY_SPACE = 62, KEY_SYM = 63, KEY_DEL = 67;
     private boolean compact;
     private int symKeysym = Keysym.CONTROL_L;
+    private Consumer<Button> symTap;     // or null
+    private boolean symPending;          // held, and not yet sent: it may be a click
     private boolean altDown;             // held now
     private boolean altUsed;             // and has chosen a character since it went down
     private boolean altNext;             // tapped: the next key gets the symbol
@@ -111,8 +114,18 @@ public final class PhysicalKeyboard {
     public void setCompact(boolean on) {
         if (compact != on) {
             compact = on;
-            altDown = altUsed = altNext = false;
+            altDown = altUsed = altNext = symPending = false;
         }
+    }
+
+    /**
+     * Told when Sym is pressed and let go of with nothing typed in between: a
+     * left click, or a right one with Alt. The phone drops a tap on the touch
+     * surface in which the finger does not move at all, so there has to be a key
+     * that always clicks. Sym is then only sent once another key needs it.
+     */
+    public void setSymTap(Consumer<Button> onTap) {
+        symTap = onTap;
     }
 
     /** What Sym is held as: Ctrl, or Command for a Mac. */
@@ -176,10 +189,26 @@ public final class PhysicalKeyboard {
             }
             return true;
         }
+        if (compact && keyCode == KEY_SYM && symTap != null) {
+            symPending |= repeat == 0;
+            return true;
+        }
+        if (symPending && !reserved(keyCode)) {
+            symPending = false;
+            press(KEY_SYM, symKeysym);
+        }
         final int keysym = compact ? compactKeysym(keyCode, metaState, chars)
                 : keysym(keyCode, metaState, chars);
         if (keysym == 0) {
             return false;
+        }
+        press(keyCode, keysym);
+        return true;
+    }
+
+    private void press(int keyCode, int keysym) {
+        if (keyCode >= held.length) {
+            held = Arrays.copyOf(held, keyCode + 1);
         }
         if (held[keyCode] == 0) {
             heldCount++;
@@ -187,7 +216,6 @@ public final class PhysicalKeyboard {
         held[keyCode] = keysym;
         sink.keyDown(keysym, KeySink.ID_SYSTEM_KEYBOARD + keyCode);
         changed();
-        return true;
     }
 
     /**
@@ -206,6 +234,14 @@ public final class PhysicalKeyboard {
             // A second tap changes one's mind.
             altNext = altDown && !altUsed && !altNext;
             altDown = false;
+            return 0;
+        }
+        if (symPending && keyCode == KEY_SYM) {
+            symPending = false;
+            final Button button = altDown || altNext ? Button.RIGHT : Button.LEFT;
+            altUsed = altDown;
+            altNext = false;
+            symTap.accept(button);
             return 0;
         }
         if (keyCode < 0 || keyCode >= held.length || held[keyCode] == 0) {
@@ -316,7 +352,7 @@ public final class PhysicalKeyboard {
             }
         }
         heldCount = 0;
-        altDown = altUsed = altNext = false;
+        altDown = altUsed = altNext = symPending = false;
         changed();
     }
 

@@ -582,6 +582,17 @@ public final class GestureRecognizer implements TouchRouter.Listener {
         return r != null && regionSink.regionTapped(r, startX[0], startY[0]);
     }
 
+    /** A tap that something other than a finger made. */
+    public void tap(Button button) {
+        if (heldButton != null) {
+            handler.removeCallbacks(pendingRelease);
+            pendingRelease = null;
+            sink.mouseUp(heldButton.mask());
+            heldButton = null;
+        }
+        press(button);
+    }
+
     /** Press now, release {@link Config#clickHoldMs} later. */
     private void press(Button button) {
         sink.mouseDown(button.mask());

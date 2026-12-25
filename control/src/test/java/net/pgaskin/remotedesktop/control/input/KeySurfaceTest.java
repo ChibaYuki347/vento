@@ -125,4 +125,13 @@ public class KeySurfaceTest {
         h.clock.advance(1000);
         assertEquals(List.of("down RIGHT", "up RIGHT"), h.mouse);
     }
+
+    @Test
+    public void twoQuickClicksAreTwoClicks() {
+        surface.click(Button.LEFT);
+        h.clock.advance(100);
+        surface.click(Button.LEFT);
+        h.clock.advance(1000);
+        assertEquals(List.of("down LEFT", "up LEFT", "down LEFT", "up LEFT"), h.mouse);
+    }
 }

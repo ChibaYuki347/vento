@@ -454,4 +454,27 @@ public class PhysicalKeyboardTest {
         tap(h, ALT_L, M_ALT);
         assertEquals(List.of("key down Alt", "key up Alt"), h.keys);
     }
+
+    @Test
+    public void titanSymAloneClicksAndWithAKeyIsStillCtrl() {
+        final Harness h = titan();
+        final java.util.ArrayList<Button> clicks = new java.util.ArrayList<>();
+        h.physicalKeys.setSymTap(clicks::add);
+        titanTap(h, SYM, M_SYM);
+        assertEquals(List.of(Button.LEFT), clicks);
+        h.physicalKeys.keyDown(ALT_L, M_ALT_HELD, 0, TITAN);
+        titanTap(h, SYM, M_SYM);
+        h.physicalKeys.keyUp(ALT_L);
+        assertEquals(List.of(Button.LEFT, Button.RIGHT), clicks);
+        assertEquals(List.of(), h.keys);
+        h.physicalKeys.keyDown(SYM, M_SYM, 0, TITAN);
+        h.physicalKeys.keyDown(SYM, M_SYM, 1, TITAN);
+        titanTap(h, C, M_SYM);
+        h.physicalKeys.keyUp(SYM);
+        titanTap(h, W, 0);
+        assertEquals(List.of("key down Ctrl", "key down c", "key up c", "key up Ctrl",
+                "key down w", "key up w"), h.keys);
+        assertEquals(2, clicks.size());
+        assertTrue(h.held.isEmpty());
+    }
 }

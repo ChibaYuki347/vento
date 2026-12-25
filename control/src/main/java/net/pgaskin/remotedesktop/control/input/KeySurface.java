@@ -41,6 +41,7 @@ public final class KeySurface {
     private long lastKey = Long.MIN_VALUE / 2;
     private boolean ignoring;            // until every finger has lifted
     private boolean edge;                // this gesture began on the right edge
+    private float edgeX;                 // where: it scrolls up and down only
     private float width = 1079;
     private final TouchFrame in = new TouchFrame(), out = new TouchFrame();
 
@@ -61,11 +62,27 @@ public final class KeySurface {
     }
 
     /**
-     * An arrow key the phone made up from a swipe, for apps that do not take
-     * the swipe itself. This one does, so it is to be dropped.
+     * Takes the keys the phone makes up from the surface for apps that do not
+     * know of it. The arrows are for swipes, which arrive here as themselves,
+     * and are dropped; a confirm key is a tap.
      */
-    public static boolean isSwipeKey(KeyEvent ev) {
-        return isDevice(ev.getDevice());
+    public boolean onKeyEvent(KeyEvent ev) {
+        if (!isDevice(ev.getDevice())) {
+            return false;
+        }
+        if (ev.getAction() == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0) {
+            Log.i("KeySurface", KeyEvent.keyCodeToString(ev.getKeyCode()));
+            if (ev.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER
+                    || ev.getKeyCode() == KeyEvent.KEYCODE_ENTER) {
+                click(Button.LEFT);
+            }
+        }
+        return true;
+    }
+
+    /** Click where the cursor is. */
+    public void click(Button button) {
+        gestures.tap(button);
     }
 
     private static boolean isDevice(InputDevice device) {
@@ -127,6 +144,7 @@ public final class KeySurface {
         final boolean first = f.action == TouchFrame.Action.DOWN && f.count == 1;
         if (first) {
             edge = f.x[0] > width * EDGE;
+            edgeX = f.x[0];
         }
         if (first ? !began(f.time) : ignoring) {
             return;
@@ -155,8 +173,8 @@ public final class KeySurface {
 
     private TouchFrame pair(TouchFrame f, int index) {
         return out.set(f.action, index, f.time)
-                .add(f.id[0], f.x[0], f.y[0])
-                .add(f.id[0] + 1, f.x[0] - PHANTOM_PX, f.y[0]);
+                .add(f.id[0], edgeX, f.y[0])
+                .add(f.id[0] + 1, edgeX - PHANTOM_PX, f.y[0]);
     }
 
     private boolean began(long t) {

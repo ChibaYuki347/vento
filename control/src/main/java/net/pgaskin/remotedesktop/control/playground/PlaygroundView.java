@@ -198,6 +198,7 @@ public final class PlaygroundView extends View
         keys.setListener(this);
         // A gesture layer and a button source of its own, as the mouse has.
         surface = new KeySurface(new GestureRecognizer(cfg, cursor.newButtonSource(), this, scheduler));
+        keys.setSymTap(surface::click);
 
         hud = new Hud(cfg);
         marker.setStyle(Paint.Style.STROKE);
@@ -319,7 +320,7 @@ public final class PlaygroundView extends View
 
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent ev) {
-        if (KeySurface.isSwipeKey(ev)) {
+        if (surface.onKeyEvent(ev)) {
             return true;
         }
         // Not a repeat: Sym held for a Ctrl+scroll repeats all the while.
