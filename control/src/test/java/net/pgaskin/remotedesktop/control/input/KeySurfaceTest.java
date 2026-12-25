@@ -18,7 +18,7 @@ public class KeySurfaceTest {
 
     private final Harness h = Harness.improved();
     private final KeySurface surface =
-            new KeySurface(new GestureRecognizer(h.cfg, h, h, h.clock));
+            new KeySurface(new GestureRecognizer(h.cfg, h, h, h.clock), h.clock);
 
     private void frame(TouchFrame.Action a, float x, float y) {
         surface.handle(new TouchFrame().set(a, 0, h.clock.now()).add(0, x, y));
@@ -133,5 +133,48 @@ public class KeySurfaceTest {
         surface.click(Button.LEFT);
         h.clock.advance(1000);
         assertEquals(List.of("down LEFT", "up LEFT", "down LEFT", "up LEFT"), h.mouse);
+    }
+
+    private long wheelClicks() {
+        return h.mouse.stream().filter(s -> s.startsWith("down WHEEL_DOWN")).count();
+    }
+
+    private void edgeFlick() {
+        frame(TouchFrame.Action.DOWN, 1040, 100);
+        for (int i = 1; i <= 6; i++) {
+            h.clock.advance(10);
+            frame(TouchFrame.Action.MOVE, 1040, 100 + 20 * i);
+        }
+    }
+
+    @Test
+    public void aFlickOnTheEdgeCarriesOnAndStops() {
+        edgeFlick();
+        frame(TouchFrame.Action.UP, 1040, 220);
+        final long lifted = wheelClicks();
+        h.clock.advance(5000);
+        assertTrue(lifted + " then " + wheelClicks(), wheelClicks() > 3 * lifted);
+        final long stopped = wheelClicks();
+        h.clock.advance(5000);
+        assertEquals(stopped, wheelClicks());
+        assertEquals(0, h.clock.pending());
+    }
+
+    @Test
+    public void aFingerThatStopsFirstDoesNotGlideAndAKeyEndsOne() {
+        edgeFlick();
+        h.clock.advance(200);
+        frame(TouchFrame.Action.UP, 1040, 220);
+        final long lifted = wheelClicks();
+        h.clock.advance(2000);
+        assertEquals(lifted, wheelClicks());
+
+        edgeFlick();
+        frame(TouchFrame.Action.UP, 1040, 220);
+        h.clock.advance(50);
+        surface.keyPressed(h.clock.now());
+        final long pressed = wheelClicks();
+        h.clock.advance(2000);
+        assertEquals(pressed, wheelClicks());
     }
 }

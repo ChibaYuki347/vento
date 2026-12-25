@@ -82,6 +82,7 @@ public final class GestureRecognizer implements TouchRouter.Listener {
     private Runnable pendingRelease;
 
     private long looseTapMs;             // see setLooseTapMs
+    private float wheelScale = 1;        // see setWheelScale
 
     // --- tap regions (ours; the original has a floating toolbar instead) ----
     private TapRegions regions;
@@ -491,7 +492,20 @@ public final class GestureRecognizer implements TouchRouter.Listener {
     /** One wheel click per {@link Config#wheelStepPx} of raw travel, per axis. */
     private void emitWheel(float dx, float dy) {
         final float sign = cfg.naturalScrolling ? -1.0f : 1.0f;
-        wheel.add(dx * sign, dy * sign, cfg.wheelStepPx);
+        wheel.add(dx * sign, dy * sign, cfg.wheelStepPx * wheelScale);
+    }
+
+    /** Scroll by a finger's travel that no finger is making: a glide. */
+    void scroll(float dx, float dy) {
+        emitWheel(dx, dy);
+    }
+
+    /**
+     * How much further than {@link Config#wheelStepPx} a finger goes for each
+     * wheel click. A Mac moves a few pixels for one and Windows three lines.
+     */
+    public void setWheelScale(float scale) {
+        wheelScale = scale;
     }
 
     private void click(Button button) {

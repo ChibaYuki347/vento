@@ -296,7 +296,8 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         keys = new PhysicalKeyboard(this);
         keys.setListener(this);
         // A gesture layer and a button source of its own, as the mouse has.
-        surface = new KeySurface(new GestureRecognizer(cfg, cursor.newButtonSource(), this, scheduler));
+        surface = new KeySurface(new GestureRecognizer(cfg, cursor.newButtonSource(), this, scheduler),
+                scheduler);
         keys.setSymTap(surface::click);
         chrome = new Chrome(cfg);
         chrome.attach(keyboard);
@@ -783,6 +784,11 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
             return true;
         }
         return super.dispatchKeyEvent(ev);
+    }
+
+    /** Finger travel on the keyboard's edge per wheel click, in multiples of the usual. */
+    public void setEdgeScrollScale(float scale) {
+        surface.setWheelScale(scale);
     }
 
     /** What the built-in keyboard's Sym key is held as: Ctrl, or Command for a Mac. */

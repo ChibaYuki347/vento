@@ -34,10 +34,23 @@ public final class KeySurface {
     static final float EDGE = 0.88f;
     private static final float PHANTOM_PX = 200;
 
+    // An edge scroll let go of while moving carries on, slowing by e every
+    // GLIDE_TAU_MS: the keyboard is too short to scroll a page in one swipe.
+    private static final long GLIDE_TICK_MS = 16;
+    private static final float GLIDE_TAU_MS = 325;
+    private static final float GLIDE_MIN = 0.3f, GLIDE_MAX = 5, GLIDE_STOP = 0.05f; // px/ms
+    private static final long GLIDE_WINDOW_MS = 60;
+
     private static final int SOURCE_TOUCHPAD = 0x00100008;
 
     private final GestureRecognizer gestures;
     private final TouchRouter router;
+    private final Scheduler scheduler;
+    private final Runnable glideTick = this::glide;
+    private float glideSpeed;            // px/ms, down positive; 0 when not gliding
+    private final float[] trailY = new float[8];
+    private final long[] trailT = new long[8];
+    private int trail;                   // how many there have been
     private long lastKey = Long.MIN_VALUE / 2;
     private boolean ignoring;            // until every finger has lifted
     private boolean edge;                // this gesture began on the right edge
@@ -50,8 +63,9 @@ public final class KeySurface {
     private float downX, downY, strayed;
     private int fingers;
 
-    public KeySurface(GestureRecognizer gestures) {
+    public KeySurface(GestureRecognizer gestures, Scheduler scheduler) {
         this.gestures = gestures;
+        this.scheduler = scheduler;
         this.router = new TouchRouter(gestures);
         gestures.setLooseTapMs(LOOSE_TAP_MS);
     }
@@ -145,6 +159,8 @@ public final class KeySurface {
         if (first) {
             edge = f.x[0] > width * EDGE;
             edgeX = f.x[0];
+            trail = 0;
+            stopGlide();
         }
         if (first ? !began(f.time) : ignoring) {
             return;
@@ -161,14 +177,68 @@ public final class KeySurface {
                     router.handle(f);
                     router.handle(pair(f, 1));
                 }
-                case MOVE -> router.handle(pair(f, 0));
+                case MOVE -> {
+                    router.handle(pair(f, 0));
+                    trailY[trail % trailY.length] = f.y[0];
+                    trailT[trail++ % trailT.length] = f.time;
+                }
                 case UP -> {
                     router.handle(pair(f, 1));
                     router.handle(f);
+                    startGlide(f.time);
                 }
                 default -> { }
             }
         }
+    }
+
+    private void startGlide(long t) {
+        // Between the newest sample and the oldest still in the window.
+        final int kept = Math.min(trail, trailT.length);
+        if (kept < 2) {
+            return;
+        }
+        final int last = (trail - 1) % trailT.length;
+        if (t - trailT[last] > GLIDE_WINDOW_MS) {
+            return; // it had stopped first
+        }
+        int first = last;
+        for (int i = 2; i <= kept; i++) {
+            final int k = (trail - i) % trailT.length;
+            if (t - trailT[k] > GLIDE_WINDOW_MS) {
+                break;
+            }
+            first = k;
+        }
+        final long span = trailT[last] - trailT[first];
+        if (span <= 0) {
+            return;
+        }
+        final float v = (trailY[last] - trailY[first]) / span;
+        if (Math.abs(v) >= GLIDE_MIN) {
+            glideSpeed = Math.max(-GLIDE_MAX, Math.min(GLIDE_MAX, v));
+            scheduler.postDelayed(glideTick, GLIDE_TICK_MS);
+        }
+    }
+
+    private void glide() {
+        gestures.scroll(0, glideSpeed * GLIDE_TICK_MS);
+        glideSpeed *= (float) Math.exp(-GLIDE_TICK_MS / GLIDE_TAU_MS);
+        if (Math.abs(glideSpeed) > GLIDE_STOP) {
+            scheduler.postDelayed(glideTick, GLIDE_TICK_MS);
+        } else {
+            glideSpeed = 0;
+        }
+    }
+
+    private void stopGlide() {
+        glideSpeed = 0;
+        scheduler.removeCallbacks(glideTick);
+    }
+
+    /** See {@link GestureRecognizer#setWheelScale}. */
+    public void setWheelScale(float scale) {
+        gestures.setWheelScale(scale);
     }
 
     private TouchFrame pair(TouchFrame f, int index) {
@@ -185,6 +255,7 @@ public final class KeySurface {
     /** A key on the keyboard under the surface went down or came up. */
     public void keyPressed(long t) {
         lastKey = t;
+        stopGlide();
         if (!ignoring) {
             ignoring = true;
             cancel(t);
@@ -193,6 +264,7 @@ public final class KeySurface {
 
     /** Let go of everything, as {@link TouchRouter#cancel}. */
     public void cancel(long t) {
+        stopGlide();
         router.cancel(t);
         gestures.cancelAll(t);
     }

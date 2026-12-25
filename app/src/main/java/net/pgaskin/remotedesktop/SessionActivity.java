@@ -197,10 +197,12 @@ public final class SessionActivity extends Activity
         view.setFollowWindow(AppOptions.followWindow(
                 connection != null ? connection.options() : optionsFromIntent()));
         // The machines this fork is for: a Mac over VNC, a Windows PC over RDP.
-        view.setSymKeysym(switch (backendId()) {
-            case "rfb", "libvnc", "tigervnc", "realvnc" -> Keysym.SUPER_L;
-            default -> Keysym.CONTROL_L;
-        });
+        final boolean mac = switch (backendId()) {
+            case "rfb", "libvnc", "tigervnc", "realvnc" -> true;
+            default -> false;
+        };
+        view.setSymKeysym(mac ? Keysym.SUPER_L : Keysym.CONTROL_L);
+        view.setEdgeScrollScale(mac ? 1 : 5);
         // The setting, or --ez hud true for a session started from the command
         // line.
         view.setHudVisible(hudWanted());

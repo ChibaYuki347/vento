@@ -197,7 +197,8 @@ public final class PlaygroundView extends View
         keys = new PhysicalKeyboard(keyTrace);
         keys.setListener(this);
         // A gesture layer and a button source of its own, as the mouse has.
-        surface = new KeySurface(new GestureRecognizer(cfg, cursor.newButtonSource(), this, scheduler));
+        surface = new KeySurface(new GestureRecognizer(cfg, cursor.newButtonSource(), this, scheduler),
+                scheduler);
         keys.setSymTap(surface::click);
 
         hud = new Hud(cfg);
