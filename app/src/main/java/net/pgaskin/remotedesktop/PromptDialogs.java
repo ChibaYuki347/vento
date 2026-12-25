@@ -7,6 +7,7 @@ import android.app.Activity;
 import android.content.DialogInterface;
 import android.text.InputType;
 import android.view.ContextThemeWrapper;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -137,8 +138,19 @@ final class PromptDialogs implements Prompt.Handler {
             form.addView(remember);
         }
 
-        // Scrolls where the keyboard leaves too little room for all of it.
-        final ScrollView scroll = new ScrollView(activity);
+        // Scrolls within the part of a short screen the keyboard leaves, with
+        // the title and the buttons around it always in view.
+        final int room = activity.getWindowManager().getCurrentWindowMetrics()
+                .getBounds().height() * 2 / 5;
+        final ScrollView scroll = new ScrollView(activity) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                final int most = MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED
+                        ? room : Math.min(room, MeasureSpec.getSize(heightSpec));
+                super.onMeasure(widthSpec,
+                        MeasureSpec.makeMeasureSpec(most, MeasureSpec.AT_MOST));
+            }
+        };
         scroll.addView(form);
 
         statusView = line;
@@ -272,11 +284,14 @@ final class PromptDialogs implements Prompt.Handler {
         // than a touch beside the dialog: the dialog moves as the keyboard
         // comes and goes, and a thumb typing on a phone's keys is close to it.
         dialog.setCanceledOnTouchOutside(false);
-        // Above the keyboard rather than partly behind it: on a short screen
-        // that is where the buttons are.
-        if (dialog.getWindow() != null) {
+        // At the top, clear of the keyboard, and never moved or resized for it.
+        // The Titan 2 Elite resizes a dialog without laying it out to match:
+        // touches land a status bar's height below what is drawn, so the
+        // password field pressed Cancel and Connect pressed nothing.
+        if (prompt instanceof Prompt.Credentials && dialog.getWindow() != null) {
+            dialog.getWindow().setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
             dialog.getWindow().setSoftInputMode(
-                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         }
         // Dismissed rather than cancelled, so that nothing declines it.
         prompt.whenWithdrawn(dialog::dismiss);
