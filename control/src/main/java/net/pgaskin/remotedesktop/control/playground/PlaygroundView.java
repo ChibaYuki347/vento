@@ -319,6 +319,9 @@ public final class PlaygroundView extends View
 
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent ev) {
+        if (KeySurface.isSwipeKey(ev)) {
+            return true;
+        }
         // Not a repeat: Sym held for a Ctrl+scroll repeats all the while.
         if (ev.getRepeatCount() == 0 && PhysicalKeyboard.isCompact(ev.getDevice())) {
             surface.keyPressed(ev.getEventTime());

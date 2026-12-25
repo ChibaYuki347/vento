@@ -4,6 +4,8 @@
 package net.pgaskin.remotedesktop.control.input;
 
 import android.util.Log;
+import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 
 /**
@@ -36,8 +38,21 @@ public final class KeySurface {
         this.router = new TouchRouter(gestures);
     }
 
+    /** By device as well as source: the phone passes the touches on under others too. */
     public static boolean isSurface(MotionEvent ev) {
-        return (ev.getSource() & SOURCE_TOUCHPAD) == SOURCE_TOUCHPAD;
+        return (ev.getSource() & SOURCE_TOUCHPAD) == SOURCE_TOUCHPAD || isDevice(ev.getDevice());
+    }
+
+    /**
+     * An arrow key the phone made up from a swipe, for apps that do not take
+     * the swipe itself. This one does, so it is to be dropped.
+     */
+    public static boolean isSwipeKey(KeyEvent ev) {
+        return isDevice(ev.getDevice());
+    }
+
+    private static boolean isDevice(InputDevice device) {
+        return device != null && "touchPad".equals(device.getName());
     }
 
     public boolean onMotionEvent(MotionEvent ev) {
@@ -46,7 +61,8 @@ public final class KeySurface {
         }
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {
-                Log.d("KeySurface", "down " + ev.getX() + "," + ev.getY());
+                Log.i("KeySurface", "down " + ev.getX() + "," + ev.getY()
+                        + " source " + Integer.toHexString(ev.getSource()));
                 if (began(ev.getEventTime())) {
                     router.onTouchEvent(ev);
                 }

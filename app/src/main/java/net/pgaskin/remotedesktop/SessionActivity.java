@@ -32,6 +32,7 @@ import android.widget.Toast;
 import net.pgaskin.remotedesktop.backend.Backend;
 import net.pgaskin.remotedesktop.backend.Backends;
 import net.pgaskin.remotedesktop.control.input.Keysym;
+import net.pgaskin.remotedesktop.control.input.PhysicalKeyboard;
 import net.pgaskin.remotedesktop.control.input.TapRegions;
 import net.pgaskin.remotedesktop.session.SessionView;
 
@@ -211,6 +212,9 @@ public final class SessionActivity extends Activity
         // surface color rather than the black that letterboxes a desktop.
         view.setEmptyColor(MaterialColors.getColor(view,
                 com.google.android.material.R.attr.colorSurface, 0xff000000));
+        if (PhysicalKeyboard.hasCompact()) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        }
         setContentView(R.layout.activity_session);
         // Below everything in the layout. Added in code because the view takes
         // its host and backend as constructor arguments.

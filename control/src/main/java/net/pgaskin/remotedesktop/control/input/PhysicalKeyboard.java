@@ -328,6 +328,20 @@ public final class PhysicalKeyboard {
 
     // ---- the Android adapter ----------------------------------------------
 
+    /**
+     * Whether this phone has one. A window that takes its keys and swipes
+     * should then have {@code FLAG_ALT_FOCUSABLE_IM}: the system keyboard sees
+     * both first, and while it is showing it keeps the swipes for itself.
+     */
+    public static boolean hasCompact() {
+        for (int id : InputDevice.getDeviceIds()) {
+            if (isCompact(InputDevice.getDevice(id))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The keyboard under a Titan's screen, by the ids its driver reports. */
     public static boolean isCompact(InputDevice device) {
         return device != null && device.getVendorId() == 0x2533 && device.getProductId() == 0x2533;

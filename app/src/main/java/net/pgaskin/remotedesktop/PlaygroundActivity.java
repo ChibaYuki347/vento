@@ -9,6 +9,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
+import net.pgaskin.remotedesktop.control.input.PhysicalKeyboard;
 import net.pgaskin.remotedesktop.control.playground.PlaygroundView;
 
 /**
@@ -46,6 +47,9 @@ public final class PlaygroundActivity extends Activity {
         view.setKeyTrace(keys);
         // ... and --ez relative true for a far end that owns the cursor.
         view.setRelativePointer(getIntent().getBooleanExtra("relative", false));
+        if (PhysicalKeyboard.hasCompact()) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        }
         setContentView(view);
     }
 
