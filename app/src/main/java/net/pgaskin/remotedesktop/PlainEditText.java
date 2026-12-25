@@ -6,6 +6,7 @@ package net.pgaskin.remotedesktop;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Rect;
+import android.text.Editable;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
 import android.view.View;
@@ -16,8 +17,11 @@ import androidx.annotation.Nullable;
 
 import com.google.android.material.textfield.TextInputEditText;
 
+import net.pgaskin.remotedesktop.control.input.PhysicalKeyboard;
+
 /**
- * A text field that autofill leaves alone, and that Sym+V pastes into.
+ * A text field that autofill leaves alone, that Sym+V pastes into, and that
+ * takes the symbols a session has on fn ({@link PhysicalKeyboard#fnSymbol}).
  *
  * <p>Autofill's popup takes the window focus, and on a phone with a physical
  * keyboard the keys then go to the popup, so nothing can be typed.
@@ -28,6 +32,9 @@ import com.google.android.material.textfield.TextInputEditText;
 public final class PlainEditText extends TextInputEditText {
 
     private boolean symHeld;
+    private boolean fnHeld;
+    private boolean fnUsed;
+    private boolean fnNext;     // tapped: the next key gets the symbol
 
     public PlainEditText(@NonNull Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
@@ -56,13 +63,36 @@ public final class PlainEditText extends TextInputEditText {
             }
             return true;
         }
+        final boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        if (PhysicalKeyboard.isFn(event)) {
+            if (!down) {
+                fnNext = fnHeld && !fnUsed && !fnNext;
+                fnHeld = false;
+            } else if (event.getRepeatCount() == 0) {
+                fnHeld = true;
+                fnUsed = false;
+            }
+            return true;
+        }
+        if (down && (fnHeld || fnNext) && !KeyEvent.isModifierKey(keyCode)) {
+            final char symbol = PhysicalKeyboard.fnSymbol(keyCode);
+            fnUsed = fnHeld;
+            fnNext = false;
+            final Editable text = getText();
+            if (symbol != 0 && text != null) {
+                final int a = Math.max(0, getSelectionStart());
+                final int b = Math.max(0, getSelectionEnd());
+                text.replace(Math.min(a, b), Math.max(a, b), String.valueOf(symbol));
+                return true;
+            }
+        }
         return super.onKeyPreIme(keyCode, event);
     }
 
     @Override
     protected void onFocusChanged(boolean focused, int direction, @Nullable Rect from) {
         super.onFocusChanged(focused, direction, from);
-        symHeld = false;
+        symHeld = fnHeld = fnUsed = fnNext = false;
     }
 
     /** Pastes, or says why nothing was: password managers clear their copies. */

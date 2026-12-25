@@ -517,4 +517,44 @@ public class PhysicalKeyboardTest {
         titanTap(h, W, 0);
         assertEquals(List.of("key down w", "key up w"), h.keys);
     }
+
+    /** Every symbol of ASCII is on a key, with Alt (as printed) or with fn. */
+    @Test
+    public void titanFnHasTheSymbolsOnNoKey() {
+        final StringBuilder all = new StringBuilder("()_-+@*/:#'\"?!,.");
+        for (int keyCode = 0; keyCode < 500; keyCode++) {
+            final char c = PhysicalKeyboard.fnSymbol(keyCode);
+            if (c != 0) {
+                assertEquals(c + " is there already", -1, all.indexOf(String.valueOf(c)));
+                all.append(c);
+            }
+        }
+        final char[] sorted = all.toString().toCharArray();
+        java.util.Arrays.sort(sorted);
+        assertEquals("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", new String(sorted));
+    }
+
+    @Test
+    public void titanFnIsHeldOrTappedForTheNextKey() {
+        final int fn = 403, s = 47;
+        final Harness h = titan();
+        h.physicalKeys.keyDown(fn, 0, 0, TITAN);
+        titanTap(h, s, 0);
+        titanTap(h, s, 0);
+        h.physicalKeys.keyUp(fn);
+        titanTap(h, W, 0);
+        titanTap(h, fn, 0);
+        titanTap(h, s, 0);
+        titanTap(h, W, 0);
+        // Twice is a change of mind, and a key with no symbol is itself.
+        titanTap(h, fn, 0);
+        titanTap(h, fn, 0);
+        titanTap(h, W, 0);
+        titanTap(h, fn, 0);
+        titanTap(h, W, 0);
+        final java.util.List<Integer> typed = new java.util.ArrayList<>();
+        h.keys.stream().filter(k -> k.startsWith("key down")).forEach(k -> typed.add((int) k.charAt(9)));
+        assertEquals(List.of((int) '$', (int) '$', (int) 'w', (int) '$', (int) 'w', (int) 'w', (int) 'w'), typed);
+        assertTrue(h.held.isEmpty());
+    }
 }

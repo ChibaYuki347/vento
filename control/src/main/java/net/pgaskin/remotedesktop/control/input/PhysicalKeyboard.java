@@ -87,7 +87,12 @@ public final class PhysicalKeyboard {
 
     // ---- a phone's built-in keyboard (see setCompact) ----
     private static final int KEY_ALT = 57, KEY_SPACE = 62, KEY_SYM = 63, KEY_DEL = 67;
+    /** The fn key: Unihertz's own keycode for it, and what the key is by position. */
+    private static final int KEY_FN = 403, SCAN_FN = 251;
     private boolean compact;
+    private boolean fnDown;              // these three as for Alt, below
+    private boolean fnUsed;
+    private boolean fnNext;
     private int symKeysym = Keysym.CONTROL_L;
     private Consumer<Button> symTap;     // or null
     private boolean symPending;          // held, and not yet sent: it may be a click
@@ -112,13 +117,51 @@ public final class PhysicalKeyboard {
      * printed on a key, so it is a level and never the far end's Alt: held for
      * as many as wanted, or tapped for the next key alone. Sym is held as the
      * shortcut modifier ({@link #setSymKeysym}), Alt+Space is Tab,
-     * Alt+Backspace is Escape and Sym+Space is {@link #setLanguageKey}.
+     * Alt+Backspace is Escape and Sym+Space is {@link #setLanguageKey}. The
+     * symbols that are on no key are {@link #fnSymbol}, with fn as with Alt.
      */
     public void setCompact(boolean on) {
         if (compact != on) {
             compact = on;
-            altDown = altUsed = altNext = symPending = symSpent = languageHeld = false;
+            letGo();
         }
+    }
+
+    private void letGo() {
+        altDown = altUsed = altNext = symPending = symSpent = languageHeld = false;
+        fnDown = fnUsed = fnNext = false;
+    }
+
+    /** Whether this is the fn key of the keyboard {@link #setCompact} describes. */
+    public static boolean isFn(KeyEvent ev) {
+        return ev.getKeyCode() == KEY_FN
+                || ev.getScanCode() == SCAN_FN && isCompact(ev.getDevice());
+    }
+
+    /**
+     * The symbol fn makes of a key, or {@code 0}: all of ASCII that is printed
+     * on none ({@code TITAN_KEYS.md}).
+     */
+    public static char fnSymbol(int keyCode) {
+        return switch (keyCode) {
+            case 48 -> '[';     // T, Y
+            case 53 -> ']';
+            case 35 -> '{';     // G, H
+            case 36 -> '}';
+            case 30 -> '<';     // B, N
+            case 42 -> '>';
+            case 49 -> '~';     // U, I, O, P
+            case 37 -> '=';
+            case 43 -> '|';
+            case 44 -> '\\';
+            case 29 -> '&';     // A, S, D, F
+            case 47 -> '$';
+            case 32 -> '%';
+            case 34 -> '^';
+            case 38 -> '`';     // J, K
+            case 39 -> ';';
+            default -> 0;
+        };
     }
 
     /**
@@ -201,6 +244,13 @@ public final class PhysicalKeyboard {
             }
             return true;
         }
+        if (compact && keyCode == KEY_FN) {
+            if (repeat == 0) {
+                fnDown = true;
+                fnUsed = false;
+            }
+            return true;
+        }
         if (compact && keyCode == KEY_SYM && symTap != null) {
             symPending |= repeat == 0;
             return true;
@@ -261,6 +311,11 @@ public final class PhysicalKeyboard {
             // A second tap changes one's mind.
             altNext = altDown && !altUsed && !altNext;
             altDown = false;
+            return 0;
+        }
+        if (compact && keyCode == KEY_FN) {
+            fnNext = fnDown && !fnUsed && !fnNext;
+            fnDown = false;
             return 0;
         }
         if (languageHeld && keyCode == KEY_SPACE) {
@@ -327,9 +382,15 @@ public final class PhysicalKeyboard {
         if (reserved(keyCode) || isModifier(Keysym.fromAndroidKeyCode(keyCode))) {
             return keysym(keyCode, metaState, chars);
         }
+        final char fn = fnDown || fnNext ? fnSymbol(keyCode) : 0;
+        fnUsed = fnDown;
+        fnNext = false;
         final boolean symbol = altDown || altNext;
         altUsed = altDown;
         altNext = false;
+        if (fn != 0) {
+            return Keysym.fromKeyChar(fn);
+        }
         if (symbol) {
             if (keyCode == KEY_SPACE) {
                 return Keysym.TAB;
@@ -388,7 +449,7 @@ public final class PhysicalKeyboard {
             }
         }
         heldCount = 0;
-        altDown = altUsed = altNext = symPending = symSpent = languageHeld = false;
+        letGo();
         changed();
     }
 
@@ -433,13 +494,14 @@ public final class PhysicalKeyboard {
         if (ev.getKeyCode() == KEY_ALT || ev.getKeyCode() == KEY_SYM || heldCount == 0) {
             setCompact(isCompact(ev.getDevice()));
         }
+        final int code = isFn(ev) ? KEY_FN : ev.getKeyCode();
         switch (ev.getAction()) {
             case KeyEvent.ACTION_DOWN -> {
-                return keyDown(ev.getKeyCode(), ev.getMetaState(),
+                return keyDown(code, ev.getMetaState(),
                         ev.getRepeatCount(), (keyCode, meta) -> ev.getUnicodeChar(meta));
             }
             case KeyEvent.ACTION_UP -> {
-                final int keysym = keyUp(ev.getKeyCode());
+                final int keysym = keyUp(code);
                 if (keysym != 0 && !isModifier(keysym)) {
                     typed.accept(keysym);
                 }
