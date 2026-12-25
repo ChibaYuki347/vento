@@ -5,6 +5,7 @@ package net.pgaskin.remotedesktop;
 
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
 import android.view.View;
@@ -26,6 +27,8 @@ import com.google.android.material.textfield.TextInputEditText;
  */
 public final class PlainEditText extends TextInputEditText {
 
+    private boolean symHeld;
+
     public PlainEditText(@NonNull Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
     }
@@ -37,17 +40,29 @@ public final class PlainEditText extends TextInputEditText {
 
     /**
      * Sym+V or Ctrl+V. Sym is the Titan 2 Elite's Ctrl in a session, so it is
-     * here too. Before the input method, which types a letter for Sym+V.
+     * here too. Before the input method, and Sym itself is kept from it as
+     * well: the phone's own opens the keyboard picker for it, over the field.
      */
     @Override
     public boolean onKeyPreIme(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_V && (event.isSymPressed() || event.isCtrlPressed())) {
+        if (keyCode == KeyEvent.KEYCODE_SYM) {
+            symHeld = event.getAction() == KeyEvent.ACTION_DOWN;
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_V
+                && (symHeld || event.isSymPressed() || event.isCtrlPressed())) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 paste();
             }
             return true;
         }
         return super.onKeyPreIme(keyCode, event);
+    }
+
+    @Override
+    protected void onFocusChanged(boolean focused, int direction, @Nullable Rect from) {
+        super.onFocusChanged(focused, direction, from);
+        symHeld = false;
     }
 
     /** Pastes, or says why nothing was: password managers clear their copies. */
