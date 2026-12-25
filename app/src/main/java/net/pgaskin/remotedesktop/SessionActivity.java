@@ -31,6 +31,7 @@ import android.widget.Toast;
 
 import net.pgaskin.remotedesktop.backend.Backend;
 import net.pgaskin.remotedesktop.backend.Backends;
+import net.pgaskin.remotedesktop.control.input.Keysym;
 import net.pgaskin.remotedesktop.control.input.TapRegions;
 import net.pgaskin.remotedesktop.session.SessionView;
 
@@ -194,6 +195,11 @@ public final class SessionActivity extends Activity
         // options as every other setting.
         view.setFollowWindow(AppOptions.followWindow(
                 connection != null ? connection.options() : optionsFromIntent()));
+        // The machines this fork is for: a Mac over VNC, a Windows PC over RDP.
+        view.setSymKeysym(switch (backendId()) {
+            case "rfb", "libvnc", "tigervnc", "realvnc" -> Keysym.SUPER_L;
+            default -> Keysym.CONTROL_L;
+        });
         // The setting, or --ez hud true for a session started from the command
         // line.
         view.setHudVisible(hudWanted());

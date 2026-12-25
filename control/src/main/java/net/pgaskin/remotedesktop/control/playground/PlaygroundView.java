@@ -37,6 +37,7 @@ import net.pgaskin.remotedesktop.control.input.GestureRecognizer;
 import net.pgaskin.remotedesktop.control.input.KeySink;
 import net.pgaskin.remotedesktop.control.input.Keysym;
 import net.pgaskin.remotedesktop.control.input.MouseOverlay;
+import net.pgaskin.remotedesktop.control.input.KeySurface;
 import net.pgaskin.remotedesktop.control.input.PhysicalKeyboard;
 import net.pgaskin.remotedesktop.control.input.PhysicalMouse;
 import net.pgaskin.remotedesktop.control.input.RegionSink;
@@ -85,6 +86,7 @@ public final class PlaygroundView extends View
     private final Toolbar toolbar;
     private final PhysicalMouse mouse;
     private final PhysicalKeyboard keys;
+    private final KeySurface surface;
     private final KeyTrace keyTrace;
     private final Chrome chrome;
 
@@ -194,6 +196,8 @@ public final class PlaygroundView extends View
         keyTrace = new KeyTrace(ctx, desktop);
         keys = new PhysicalKeyboard(keyTrace);
         keys.setListener(this);
+        // A gesture layer and a button source of its own, as the mouse has.
+        surface = new KeySurface(new GestureRecognizer(cfg, cursor.newButtonSource(), this, scheduler));
 
         hud = new Hud(cfg);
         marker.setStyle(Paint.Style.STROKE);
@@ -265,6 +269,9 @@ public final class PlaygroundView extends View
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
+        if (surface.onMotionEvent(ev)) {
+            return true;
+        }
         if (PhysicalMouse.isMouse(ev) && mouse.onTouchEvent(ev)) {
             return true;
         }
@@ -275,12 +282,12 @@ public final class PlaygroundView extends View
 
     @Override
     public boolean onGenericMotionEvent(MotionEvent ev) {
-        return mouse.onGenericMotionEvent(ev) || super.onGenericMotionEvent(ev);
+        return surface.onMotionEvent(ev) || mouse.onGenericMotionEvent(ev) || super.onGenericMotionEvent(ev);
     }
 
     @Override
     public boolean onCapturedPointerEvent(MotionEvent ev) {
-        return mouse.onCapturedPointerEvent(ev) || super.onCapturedPointerEvent(ev);
+        return surface.onMotionEvent(ev) || mouse.onCapturedPointerEvent(ev) || super.onCapturedPointerEvent(ev);
     }
 
     @Override
@@ -306,11 +313,16 @@ public final class PlaygroundView extends View
         } else {
             mouse.cancel();
             keys.releaseAll();
+            surface.cancel(SystemClock.uptimeMillis());
         }
     }
 
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent ev) {
+        // Not a repeat: Sym held for a Ctrl+scroll repeats all the while.
+        if (ev.getRepeatCount() == 0 && PhysicalKeyboard.isCompact(ev.getDevice())) {
+            surface.keyPressed(ev.getEventTime());
+        }
         if (keyTrace.record(ev, () -> keys.onKeyEvent(ev, this::sent))) {
             return true;
         }
@@ -704,6 +716,7 @@ public final class PlaygroundView extends View
         desktop.setRelative(on, cursor.x(), cursor.y());
         cursor.setRelative(on);
         gestures.setRelative(on);
+        surface.setRelative(on);
         recorder.setRelative(on);
         invalidate();
     }

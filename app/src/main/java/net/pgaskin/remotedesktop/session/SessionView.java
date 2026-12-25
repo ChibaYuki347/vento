@@ -39,6 +39,7 @@ import net.pgaskin.remotedesktop.control.input.ExtensionKeyboard;
 import net.pgaskin.remotedesktop.control.input.GestureRecognizer;
 import net.pgaskin.remotedesktop.control.input.KeySink;
 import net.pgaskin.remotedesktop.control.input.MouseOverlay;
+import net.pgaskin.remotedesktop.control.input.KeySurface;
 import net.pgaskin.remotedesktop.control.input.PhysicalKeyboard;
 import net.pgaskin.remotedesktop.control.input.PhysicalMouse;
 import net.pgaskin.remotedesktop.control.input.RegionSink;
@@ -170,6 +171,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
     private final Toolbar toolbar;
     private final PhysicalMouse mouse;
     private final PhysicalKeyboard keys;
+    private final KeySurface surface;
     private final Chrome chrome;
     private final Backend backend;
     private final SessionClipboard clipboard;
@@ -293,6 +295,8 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         mouse.setListener(this);
         keys = new PhysicalKeyboard(this);
         keys.setListener(this);
+        // A gesture layer and a button source of its own, as the mouse has.
+        surface = new KeySurface(new GestureRecognizer(cfg, cursor.newButtonSource(), this, scheduler));
         chrome = new Chrome(cfg);
         chrome.attach(keyboard);
         // Only now: a change notification asks the chrome for a ripple, and the
@@ -478,6 +482,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
     public void pointerMode(boolean relative) {
         cursor.setRelative(relative);
         gestures.setRelative(relative);
+        surface.setRelative(relative);
         invalidate();
     }
 
@@ -620,6 +625,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         final long now = SystemClock.uptimeMillis();
         router.cancel(now);
         gestures.cancelAll(now);
+        surface.cancel(now);
         keyboard.clearModifiers();
         // Not touches, but the same problem: a mouse button or key held when
         // the session leaves the screen never gets its release either.
@@ -684,6 +690,9 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
     public boolean onTouchEvent(MotionEvent ev) {
         // An uncaptured mouse with a button down arrives as touch, and must not
         // reach the gesture layer: its buttons are already unambiguous.
+        if (surface.onMotionEvent(ev)) {
+            return true;
+        }
         if (PhysicalMouse.isMouse(ev) && mouse.onTouchEvent(ev)) {
             return true;
         }
@@ -695,13 +704,13 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
     /** An uncaptured mouse: hovering, and its wheel. */
     @Override
     public boolean onGenericMotionEvent(MotionEvent ev) {
-        return mouse.onGenericMotionEvent(ev) || super.onGenericMotionEvent(ev);
+        return surface.onMotionEvent(ev) || mouse.onGenericMotionEvent(ev) || super.onGenericMotionEvent(ev);
     }
 
     /** A captured mouse, where the coordinates are already deltas. */
     @Override
     public boolean onCapturedPointerEvent(MotionEvent ev) {
-        return mouse.onCapturedPointerEvent(ev) || super.onCapturedPointerEvent(ev);
+        return surface.onMotionEvent(ev) || mouse.onCapturedPointerEvent(ev) || super.onCapturedPointerEvent(ev);
     }
 
     @Override
@@ -734,6 +743,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
             // Held at the far end, as in suspendInput().
             mouse.cancel();
             keys.releaseAll();
+            surface.cancel(SystemClock.uptimeMillis());
         }
     }
 
@@ -761,10 +771,19 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
      */
     @Override
     public boolean dispatchKeyEvent(KeyEvent ev) {
+        // Not a repeat: Sym held for a Ctrl+scroll repeats all the while.
+        if (ev.getRepeatCount() == 0 && PhysicalKeyboard.isCompact(ev.getDevice())) {
+            surface.keyPressed(ev.getEventTime());
+        }
         if (keys.onKeyEvent(ev, this::externalKeyTyped)) {
             return true;
         }
         return super.dispatchKeyEvent(ev);
+    }
+
+    /** What the built-in keyboard's Sym key is held as: Ctrl, or Command for a Mac. */
+    public void setSymKeysym(int keysym) {
+        keys.setSymKeysym(keysym);
     }
 
     @Override

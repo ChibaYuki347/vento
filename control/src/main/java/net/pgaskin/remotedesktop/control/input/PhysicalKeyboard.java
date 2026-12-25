@@ -3,6 +3,7 @@
 
 package net.pgaskin.remotedesktop.control.input;
 
+import android.view.InputDevice;
 import android.view.KeyEvent;
 
 import java.util.Arrays;
@@ -59,6 +60,7 @@ public final class PhysicalKeyboard {
     // MetaState bits, as literals for the same reason Keysym's keycodes are.
     private static final int META_SHIFT = 0x1 | 0x40 | 0x80;      // ON, LEFT, RIGHT
     private static final int META_ALT = 0x02;
+    private static final int META_ALT_LEFT = 0x10;
     private static final int META_ALT_RIGHT = 0x20;
     private static final int META_CAPS_LOCK = 0x100000;
     private static final int META_NUM_LOCK = 0x200000;
@@ -82,12 +84,40 @@ public final class PhysicalKeyboard {
     private int[] held = new int[256];
     private int heldCount;
 
+    // ---- a phone's built-in keyboard (see setCompact) ----
+    private static final int KEY_ALT = 57, KEY_SPACE = 62, KEY_SYM = 63, KEY_DEL = 67;
+    private boolean compact;
+    private int symKeysym = Keysym.CONTROL_L;
+    private boolean altDown;             // held now
+    private boolean altUsed;             // and has chosen a character since it went down
+    private boolean altNext;             // tapped: the next key gets the symbol
+
     public PhysicalKeyboard(KeySink sink) {
         this.sink = sink;
     }
 
     public void setListener(Listener l) {
         this.listener = l;
+    }
+
+    /**
+     * Whether the keys are a phone's own (the Unihertz Titan's), which has no
+     * digit row, no Ctrl and no Tab or Escape. There Alt chooses the symbol
+     * printed on a key, so it is a level and never the far end's Alt: held for
+     * as many as wanted, or tapped for the next key alone. Sym is held as the
+     * shortcut modifier ({@link #setSymKeysym}), Alt+Space is Tab and
+     * Alt+Backspace is Escape.
+     */
+    public void setCompact(boolean on) {
+        if (compact != on) {
+            compact = on;
+            altDown = altUsed = altNext = false;
+        }
+    }
+
+    /** What Sym is held as: Ctrl, or Command for a Mac. */
+    public void setSymKeysym(int keysym) {
+        symKeysym = keysym;
     }
 
     /** How many keys are held down at the far end because of this keyboard. */
@@ -139,7 +169,15 @@ public final class PhysicalKeyboard {
             sink.keyDown(held[keyCode], KeySink.ID_SYSTEM_KEYBOARD + keyCode);
             return true;
         }
-        final int keysym = keysym(keyCode, metaState, chars);
+        if (compact && keyCode == KEY_ALT) {
+            if (repeat == 0) {
+                altDown = true;
+                altUsed = false;
+            }
+            return true;
+        }
+        final int keysym = compact ? compactKeysym(keyCode, metaState, chars)
+                : keysym(keyCode, metaState, chars);
         if (keysym == 0) {
             return false;
         }
@@ -164,6 +202,12 @@ public final class PhysicalKeyboard {
      * ({@link #isModifier}).
      */
     public int keyUp(int keyCode) {
+        if (compact && keyCode == KEY_ALT) {
+            // A second tap changes one's mind.
+            altNext = altDown && !altUsed && !altNext;
+            altDown = false;
+            return 0;
+        }
         if (keyCode < 0 || keyCode >= held.length || held[keyCode] == 0) {
             return 0;
         }
@@ -202,6 +246,34 @@ public final class PhysicalKeyboard {
             cp = chars.unicode(keyCode, charMeta(metaState) & ~(META_ALT | META_ALT_RIGHT));
         }
         return cp == 0 ? 0 : Keysym.fromKeyChar(cp);
+    }
+
+    /** {@link #keysym} for the keyboard {@link #setCompact} describes. */
+    private int compactKeysym(int keyCode, int metaState, CharMap chars) {
+        if (keyCode == KEY_SYM) {
+            return symKeysym;
+        }
+        if (reserved(keyCode) || isModifier(Keysym.fromAndroidKeyCode(keyCode))) {
+            return keysym(keyCode, metaState, chars);
+        }
+        final boolean symbol = altDown || altNext;
+        altUsed = altDown;
+        altNext = false;
+        if (symbol) {
+            if (keyCode == KEY_SPACE) {
+                return Keysym.TAB;
+            }
+            if (keyCode == KEY_DEL) {
+                return Keysym.ESCAPE;
+            }
+            // Without Shift: this layout has nothing on that level.
+            final int cp = Keysym.fromAndroidKeyCode(keyCode) != 0 ? 0
+                    : chars.unicode(keyCode, META_ALT | META_ALT_LEFT);
+            if (cp != 0) {
+                return Keysym.fromKeyChar(cp);
+            }
+        }
+        return keysym(keyCode, metaState, chars);
     }
 
     /**
@@ -244,6 +316,7 @@ public final class PhysicalKeyboard {
             }
         }
         heldCount = 0;
+        altDown = altUsed = altNext = false;
         changed();
     }
 
@@ -254,6 +327,11 @@ public final class PhysicalKeyboard {
     }
 
     // ---- the Android adapter ----------------------------------------------
+
+    /** The keyboard under a Titan's screen, by the ids its driver reports. */
+    public static boolean isCompact(InputDevice device) {
+        return device != null && device.getVendorId() == 0x2533 && device.getProductId() == 0x2533;
+    }
 
     /**
      * A {@code KeyEvent} from a real keyboard. Returns whether it was consumed;
@@ -266,6 +344,9 @@ public final class PhysicalKeyboard {
      * keyboards with two layouts can be connected at once.
      */
     public boolean onKeyEvent(KeyEvent ev, IntConsumer typed) {
+        if (ev.getKeyCode() == KEY_ALT || ev.getKeyCode() == KEY_SYM || heldCount == 0) {
+            setCompact(isCompact(ev.getDevice()));
+        }
         switch (ev.getAction()) {
             case KeyEvent.ACTION_DOWN -> {
                 return keyDown(ev.getKeyCode(), ev.getMetaState(),

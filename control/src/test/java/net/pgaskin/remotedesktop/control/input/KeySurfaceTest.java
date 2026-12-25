@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: 2026 ChibaYuki347
+// SPDX-License-Identifier: MIT
+
+package net.pgaskin.remotedesktop.control.input;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import net.pgaskin.remotedesktop.control.harness.Harness;
+
+import org.junit.Test;
+
+import java.util.List;
+
+/** The touch-sensitive keyboard, and above all that typing on it is not pointing. */
+public class KeySurfaceTest {
+
+    private final Harness h = Harness.improved();
+    private final KeySurface surface =
+            new KeySurface(new GestureRecognizer(h.cfg, h, h, h.clock));
+
+    private void frame(TouchFrame.Action a, float x, float y) {
+        surface.handle(new TouchFrame().set(a, 0, h.clock.now()).add(0, x, y));
+    }
+
+    private void swipe() {
+        frame(TouchFrame.Action.DOWN, 200, 300);
+        for (int i = 1; i <= 20; i++) {
+            h.clock.advance(10);
+            frame(TouchFrame.Action.MOVE, 200 + 20 * i, 300);
+        }
+        frame(TouchFrame.Action.UP, 600, 300);
+    }
+
+    private void tap() {
+        frame(TouchFrame.Action.DOWN, 500, 200);
+        h.clock.advance(60);
+        frame(TouchFrame.Action.UP, 500, 200);
+        h.clock.advance(1000);
+    }
+
+    @Test
+    public void aSwipeMovesTheCursor() {
+        swipe();
+        assertTrue(h.mouse.toString(), h.mouse.stream().anyMatch(s -> s.startsWith("move")));
+        assertFalse(h.mouse.toString(), h.mouse.stream().anyMatch(s -> s.startsWith("down")));
+    }
+
+    @Test
+    public void aTapClicks() {
+        tap();
+        assertEquals(List.of("down LEFT", "up LEFT"), h.mouse);
+    }
+
+    @Test
+    public void theFingerPressingAKeyDoesNotClick() {
+        frame(TouchFrame.Action.DOWN, 500, 200);
+        h.clock.advance(20);
+        surface.keyPressed(h.clock.now());
+        h.clock.advance(60);
+        surface.keyPressed(h.clock.now());
+        frame(TouchFrame.Action.MOVE, 540, 230);
+        frame(TouchFrame.Action.UP, 540, 230);
+        h.clock.advance(1000);
+        assertEquals(List.of(), h.mouse);
+    }
+
+    @Test
+    public void aTouchJustAfterAKeyIsTyping() {
+        surface.keyPressed(h.clock.now());
+        h.clock.advance(KeySurface.TYPING_MS - 1);
+        swipe();
+        assertEquals(List.of(), h.mouse);
+        h.clock.advance(KeySurface.TYPING_MS);
+        tap();
+        assertEquals(List.of("down LEFT", "up LEFT"), h.mouse);
+    }
+}

@@ -367,4 +367,91 @@ public class PhysicalKeyboardTest {
         assertEquals(M_ALT | M_ALT_RIGHT,
                 PhysicalKeyboard.charMeta(M_ALT | M_ALT_RIGHT));
     }
+
+    // ---- the Titan's own keyboard ------------------------------------------
+
+    private static final int W = 51, SPACE = 62, SYM = 63, DEL = 67;
+    private static final int M_ALT_HELD = 0x12, M_SYM = 0x4;
+
+    /** TitanKey.kcm, as far as these need: Alt+W is 1, Alt+Space is a picker. */
+    private static final PhysicalKeyboard.CharMap TITAN = (keyCode, metaState) -> {
+        final boolean alt = (metaState & M_ALT) != 0;
+        if (keyCode == W) {
+            return alt ? '1' : (metaState & M_SHIFT) != 0 ? 'W' : 'w';
+        }
+        if (keyCode == C) {
+            return alt ? '9' : 'c';
+        }
+        return keyCode == SPACE ? (alt ? 0xef01 : ' ') : 0;
+    };
+
+    private static Harness titan() {
+        final Harness h = kb();
+        h.physicalKeys.setCompact(true);
+        return h;
+    }
+
+    private static void titanTap(Harness h, int keyCode, int meta) {
+        h.physicalKeys.keyDown(keyCode, meta, 0, TITAN);
+        h.physicalKeys.keyUp(keyCode);
+    }
+
+    @Test
+    public void titanAltHeldTypesTheSymbolsAndIsNeverSent() {
+        final Harness h = titan();
+        assertTrue(h.physicalKeys.keyDown(ALT_L, M_ALT_HELD, 0, TITAN));
+        assertTrue(h.physicalKeys.keyDown(ALT_L, M_ALT_HELD, 1, TITAN));
+        titanTap(h, W, M_ALT_HELD);
+        titanTap(h, C, M_ALT_HELD);
+        h.physicalKeys.keyUp(ALT_L);
+        titanTap(h, W, 0);
+        assertEquals(List.of("key down 1", "key up 1", "key down 9", "key up 9",
+                "key down w", "key up w"), h.keys);
+    }
+
+    @Test
+    public void titanAltTappedIsForOneKey() {
+        final Harness h = titan();
+        titanTap(h, ALT_L, M_ALT_HELD);
+        titanTap(h, W, 0);
+        titanTap(h, W, 0);
+        titanTap(h, ALT_L, M_ALT_HELD);
+        titanTap(h, ALT_L, M_ALT_HELD);
+        titanTap(h, W, 0);
+        assertEquals(List.of("key down 1", "key up 1", "key down w", "key up w",
+                "key down w", "key up w"), h.keys);
+    }
+
+    @Test
+    public void titanSymIsTheShortcutModifier() {
+        final Harness h = titan();
+        h.physicalKeys.keyDown(SYM, M_SYM, 0, TITAN);
+        titanTap(h, C, M_SYM);
+        h.physicalKeys.keyUp(SYM);
+        assertEquals(List.of("key down Ctrl", "key down c", "key up c", "key up Ctrl"), h.keys);
+        h.reset();
+        h.physicalKeys.setSymKeysym(Keysym.SUPER_L);
+        titanTap(h, SYM, M_SYM);
+        assertEquals(List.of("key down Super", "key up Super"), h.keys);
+        assertTrue(h.held.isEmpty());
+    }
+
+    @Test
+    public void titanAltSpaceIsTabAndAltBackspaceIsEscape() {
+        final Harness h = titan();
+        h.physicalKeys.keyDown(ALT_L, M_ALT_HELD, 0, TITAN);
+        titanTap(h, SPACE, M_ALT_HELD);
+        titanTap(h, DEL, M_ALT_HELD);
+        h.physicalKeys.keyUp(ALT_L);
+        titanTap(h, DEL, 0);
+        assertEquals(List.of("key down Tab", "key up Tab", "key down Escape", "key up Escape",
+                "key down BackSpace", "key up BackSpace"), h.keys);
+    }
+
+    @Test
+    public void otherKeyboardsStillSendAlt() {
+        final Harness h = kb();
+        tap(h, ALT_L, M_ALT);
+        assertEquals(List.of("key down Alt", "key up Alt"), h.keys);
+    }
 }
