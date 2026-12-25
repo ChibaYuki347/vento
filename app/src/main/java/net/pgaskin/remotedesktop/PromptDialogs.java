@@ -10,8 +10,10 @@ import android.view.ContextThemeWrapper;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
@@ -135,11 +137,15 @@ final class PromptDialogs implements Prompt.Handler {
             form.addView(remember);
         }
 
+        // Scrolls where the keyboard leaves too little room for all of it.
+        final ScrollView scroll = new ScrollView(activity);
+        scroll.addView(form);
+
         statusView = line;
         final AlertDialog dialog = show(Dialogs.builder(activity)
                 .setTitle(prompt.address != null && !prompt.address.isEmpty()
                         ? prompt.address : activity.getString(R.string.prompt_credentials_title))
-                .setView(form)
+                .setView(scroll)
                 .setPositiveButton(R.string.prompt_connect, (d, w) -> {
                     final String u = prompt.needsUserName ? user.getText().toString() : null;
                     final String p = prompt.needsPassword ? pass.getText().toString() : null;
@@ -266,6 +272,12 @@ final class PromptDialogs implements Prompt.Handler {
         // than a touch beside the dialog: the dialog moves as the keyboard
         // comes and goes, and a thumb typing on a phone's keys is close to it.
         dialog.setCanceledOnTouchOutside(false);
+        // Above the keyboard rather than partly behind it: on a short screen
+        // that is where the buttons are.
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setSoftInputMode(
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
         // Dismissed rather than cancelled, so that nothing declines it.
         prompt.whenWithdrawn(dialog::dismiss);
         final TextView line = prompt instanceof Prompt.Credentials ? statusView : null;
