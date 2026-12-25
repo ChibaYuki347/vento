@@ -13,19 +13,15 @@
     The only row not on a group's container: an outlined box has its own
     corners, and a container behind it would add a second set. RowGroups gives
     it no background and ends the group on either side of it.
-
-    Not for autofill: its popup takes the window focus, and on a phone with a
-    physical keyboard the keys then go to the popup, so nothing can be typed.
 -->
 <com.google.android.material.textfield.TextInputLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/field"
-    android:importantForAutofill="noExcludeDescendants"
     style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
 
-    <com.google.android.material.textfield.TextInputEditText
+    <net.pgaskin.remotedesktop.PlainEditText
         android:id="@+id/value"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
