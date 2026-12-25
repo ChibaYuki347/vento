@@ -87,6 +87,9 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         /** A tap in the {@code information} region. */
         void informationRequested();
 
+        /** The toolbar's button for a KVM's computers. */
+        void machinesRequested();
+
         /**
          * The connection is established. The activity needs this for itself:
          * credentials entered at a prompt are only known to be correct now,
@@ -1142,6 +1145,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         switch (name) {
             case TapRegions.DISCONNECT -> host.disconnectRequested();
             case TapRegions.INFORMATION -> host.informationRequested();
+            case TapRegions.MACHINES -> host.machinesRequested();
             case TapRegions.MOUSE -> {
                 if (backend.viewOnly()) {
                     return false;
@@ -1211,6 +1215,14 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         invalidate();
     }
 
+    /** Whether the toolbar has the button for a KVM's computers. */
+    public void setMachineButton(boolean shown) {
+        machineButton = shown;
+        syncToolbarState();
+    }
+
+    private boolean machineButton;
+
     /**
      * A view-only session gets a shorter toolbar rather than two disabled
      * buttons, since the keyboard and the mouse overlay are not available. The
@@ -1218,9 +1230,13 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
      * info bar shows an armed modifier.
      */
     private void syncToolbarState() {
-        toolbar.setItems(backend.viewOnly()
-                ? List.of(Toolbar.standard().get(0), Toolbar.standard().get(1))
+        final List<Toolbar.Item> items = new ArrayList<>(backend.viewOnly()
+                ? Toolbar.standard().subList(0, 2)
                 : Toolbar.standard());
+        if (machineButton) {
+            items.add(2, new Toolbar.Item(TapRegions.MACHINES, "machines"));
+        }
+        toolbar.setItems(items);
         toolbar.setActive(TapRegions.MOUSE, overlay.visible());
         toolbar.setActive(TapRegions.KEYBOARD, keyboard.visible());
     }

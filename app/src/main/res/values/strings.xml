@@ -261,6 +261,9 @@
          for two or more. -->
     <string name="panel_connected_monitors" tools:ignore="PluralsCandidate">Connected · %1$s · %2$d × %3$d · %4$d monitors</string>
     <string name="panel_display">Display</string>
+    <string name="machines_title">Switch computer</string>
+    <string name="machines_port">Port %1$d</string>
+    <string name="machines_none">The KVM reports no ports to switch between. If a separate switch box does the switching, use its own button or shortcut keys.</string>
     <string name="panel_display_value">%1$d · %2$d × %3$d</string>
     <string name="panel_desktop_size">Desktop size</string>
     <!-- The session's sound switch, worded as in the desktop client. Enable

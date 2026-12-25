@@ -63,6 +63,7 @@ final class KeyIcons {
     static final String INFO = "info";
     static final String KEYBOARD = "keyboard";
     static final String MOUSE = "mouse";
+    static final String MACHINES = "machines";
     static final String GRIP = "grip";
 
     private static final Map<String, Icon> CACHE = new HashMap<>();
@@ -102,6 +103,7 @@ final class KeyIcons {
             case INFO -> new Icon(info(), 0.09f);
             case KEYBOARD -> new Icon(keyboard(), 0.09f);
             case MOUSE -> new Icon(mouse(), 0.09f);
+            case MACHINES -> new Icon(machines(), 0.09f);
             case GRIP -> new Icon(grip(), 0.09f);
             default -> null;
         };
@@ -149,6 +151,18 @@ final class KeyIcons {
             m.setScale(-1, 1, 0.5f, 0.5f);
             p.transform(m);
         }
+        return p;
+    }
+
+    /** Two screens, one behind the other: another computer instead of this one. */
+    private static Path machines() {
+        final Path p = new Path();
+        p.addRect(0.06f, 0.38f, 0.68f, 0.84f, Path.Direction.CW);
+        p.moveTo(0.32f, 0.38f);
+        p.lineTo(0.32f, 0.14f);
+        p.lineTo(0.94f, 0.14f);
+        p.lineTo(0.94f, 0.60f);
+        p.lineTo(0.68f, 0.60f);
         return p;
     }
 

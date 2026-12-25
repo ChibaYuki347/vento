@@ -45,6 +45,8 @@ public final class TapRegions {
     public static final String INFORMATION = "information";
     public static final String KEYBOARD = "keyboard";
     public static final String MOUSE = "mouse";
+    /** Only a toolbar button: a KVM's computers. */
+    public static final String MACHINES = "machines";
 
     private final List<Region> regions;
 

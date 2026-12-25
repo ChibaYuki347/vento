@@ -562,12 +562,14 @@ impl Client {
                         .iter()
                         .map(|p| p["name"].as_str().unwrap_or_default().trim().to_string())
                         .collect();
+                    log::info!("the KVM has {} ports", state.ports.len());
                 }
                 if let Some(active) = event["summary"]["active_port"].as_u64() {
                     let active = active as usize;
                     let moved = state.active != active;
                     state.active = active;
                     drop(state);
+                    log::info!("the KVM shows port {active}");
                     if moved {
                         self.send(Out::KeyFrame);
                     }

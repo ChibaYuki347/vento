@@ -31,6 +31,7 @@ import android.widget.Toast;
 
 import net.pgaskin.remotedesktop.backend.Backend;
 import net.pgaskin.remotedesktop.backend.Backends;
+import net.pgaskin.remotedesktop.backend.ConnectionFact;
 import net.pgaskin.remotedesktop.control.input.Keysym;
 import net.pgaskin.remotedesktop.control.input.PhysicalKeyboard;
 import net.pgaskin.remotedesktop.control.input.TapRegions;
@@ -88,6 +89,23 @@ public final class SessionActivity extends Activity
     }
 
     /**
+     * The saved connection an intent is for, or null.
+     *
+     * <p>From the document's URI when the extra is missing: a window the system
+     * brings back after the process has gone (after an update, say) gets its
+     * task's saved intent, which has the URI but no extras.
+     */
+    private static String connectionId(Intent intent) {
+        final String id = intent.getStringExtra(EXTRA_CONNECTION);
+        if (id != null) {
+            return id;
+        }
+        final Uri data = intent.getData();
+        return data != null && "connection".equals(data.getScheme())
+                ? data.getSchemeSpecificPart() : null;
+    }
+
+    /**
      * The live connection, which this screen <em>attaches</em> to rather than
      * owns: opening the activity again for the same target picks up the running
      * session.
@@ -117,7 +135,7 @@ public final class SessionActivity extends Activity
         super.onCreate(savedInstanceState);
         getWindow().setDecorFitsSystemWindows(false);
 
-        connection = Connections.byId(this, getIntent().getStringExtra(EXTRA_CONNECTION));
+        connection = Connections.byId(this, connectionId(getIntent()));
         if (connection == null && refused(getIntent())) {
             finish();
             return;
@@ -205,6 +223,7 @@ public final class SessionActivity extends Activity
         view.setSymKeysym("glkvm".equals(backendId()) ? Keysym.HYPER_L
                 : mac ? Keysym.SUPER_L : Keysym.CONTROL_L);
         view.setEdgeScrollScale(mac ? 1 : 5);
+        view.setMachineButton("glkvm".equals(backendId()));
         // The setting, or --ez hud true for a session started from the command
         // line.
         view.setHudVisible(hudWanted());
@@ -479,7 +498,7 @@ public final class SessionActivity extends Activity
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        final Connection c = Connections.byId(this, intent.getStringExtra(EXTRA_CONNECTION));
+        final Connection c = Connections.byId(this, connectionId(intent));
         if (c == null && refused(intent)) {
             return; // this window keeps its own intent and session
         }
@@ -742,6 +761,53 @@ public final class SessionActivity extends Activity
     }
 
     private ConnectionPanel panel;
+
+    /**
+     * The computers on a KVM, to pick which one to use. The same choice as the
+     * connection panel's display row, one tap from the toolbar.
+     */
+    @Override
+    public void machinesRequested() {
+        if (session == null || session.isClosed()) {
+            return;
+        }
+        final Session asked = session;
+        asked.backend().connectionInfo(facts -> {
+            if (session != asked || asked.isClosed() || isFinishing() || isDestroyed()
+                    || (machines != null && machines.isShowing())) {
+                return;
+            }
+            final Backend.Facts now = asked.backend().facts();
+            final int count = now.displays().size();
+            if (count < 2) {
+                machines = dialogs.track(Dialogs.builder(this)
+                        .setTitle(R.string.machines_title)
+                        .setMessage(R.string.machines_none)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show());
+                return;
+            }
+            final String[] names = new String[count];
+            for (int i = 0; i < count; i++) {
+                names[i] = getString(R.string.machines_port, i + 1);
+                for (ConnectionFact f : facts) {
+                    if (f.label().equals("Port " + (i + 1)) && !f.value().isEmpty()) {
+                        names[i] = (i + 1) + " · " + f.value();
+                    }
+                }
+            }
+            machines = dialogs.track(Dialogs.builder(this)
+                    .setTitle(R.string.machines_title)
+                    .setSingleChoiceItems(names, now.display(), (d, which) -> {
+                        asked.backend().requestDisplay(which);
+                        d.dismiss();
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show());
+        });
+    }
+
+    private AlertDialog machines;
 
     /**
      * The sound switch is on the panel, and the session reports when it is
