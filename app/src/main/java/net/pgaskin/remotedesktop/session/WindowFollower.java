@@ -29,6 +29,14 @@ public final class WindowFollower {
      */
     static final long DEBOUNCE_MS = 600;
 
+    /**
+     * A window narrower than this gets a desktop larger than itself. One of the
+     * window's own size is at both the smallest and the natural scale at once:
+     * there is nothing to zoom out to, and on a small phone it is too cramped
+     * for a desktop's windows.
+     */
+    static final int SMALL_WINDOW = 1200;
+
     private final Backend backend;
 
     private boolean enabled;
@@ -70,7 +78,7 @@ public final class WindowFollower {
         if (!enabled) {
             return;
         }
-        final int[] size = deviceSize(activity);
+        final int[] size = withRoom(deviceSize(activity));
         if (size == null) {
             return;
         }
@@ -83,6 +91,18 @@ public final class WindowFollower {
         followedW = size[0];
         followedH = size[1];
         backend.requestDesktopSize(size[0], size[1]);
+    }
+
+    /**
+     * The desktop to request for a window: half as large again in both
+     * directions for a small one, so all of it fits at two thirds. Even, since
+     * H.264 pictures are.
+     */
+    static int[] withRoom(int[] window) {
+        if (window == null || window[0] >= SMALL_WINDOW) {
+            return window;
+        }
+        return new int[]{window[0] * 3 / 2 & ~1, window[1] * 3 / 2 & ~1};
     }
 
     /**
