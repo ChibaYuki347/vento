@@ -127,6 +127,25 @@ public class GestureRecognizerTest {
         assertEquals(asList(), h.buttonEvents());
     }
 
+    @Test
+    public void aLongPressThatNeverMovesIsStillATap() {
+        final Harness h = Harness.improved();
+        h.gestures.setLongPress(400, null);
+        h.down(0, 500, 500).advance(1000);
+        h.up(0).advance(300);
+        assertEquals(asList("down LEFT", "up LEFT"), h.buttonEvents());
+    }
+
+    @Test
+    public void aSecondFingerEndsTheWaitForALongPress() {
+        final Harness h = Harness.improved();
+        h.gestures.setLongPress(400, null);
+        h.down(0, 500, 500).advance(200);
+        h.down(1, 700, 520).advance(1000);
+        h.up(1).up(0).advance(300);
+        assertEquals(asList("down RIGHT", "up RIGHT"), h.buttonEvents());
+    }
+
     // ---- tap / drag disambiguation ---------------------------------------
 
     /**

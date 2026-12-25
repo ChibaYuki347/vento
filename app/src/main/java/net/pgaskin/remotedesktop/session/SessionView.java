@@ -269,6 +269,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         cursor.setListener(this);
         gestures = new GestureRecognizer(cfg, cursor, this, scheduler);
         gestures.setRegions(tapRegions, this);
+        gestures.setLongPress(KeySurface.LONG_PRESS_MS, this::mayDrag);
         router = new TouchRouter(gestures);
         // Its own button source, so a tap on the touchpad during an
         // overlay-held drag cannot release what the overlay is holding.
@@ -301,7 +302,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         keys.setListener(this);
         // A gesture layer and a button source of its own, as the mouse has.
         surface = new KeySurface(new GestureRecognizer(cfg, cursor.newButtonSource(), this, scheduler),
-                scheduler);
+                scheduler, this::mayDrag);
         keys.setSymTap(surface::click);
         keys.setLanguageKey(this::switchLanguage);
         chrome = new Chrome(cfg);
@@ -499,6 +500,11 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         gestures.setRelative(relative);
         surface.setRelative(relative);
         invalidate();
+    }
+
+    /** A finger has been held long enough to select with. */
+    private void mayDrag() {
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
     @Override

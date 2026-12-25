@@ -21,6 +21,9 @@ import android.view.MotionEvent;
  * for the second: a swipe that starts there scrolls, and a tap there is a right
  * click. The recognizer is simply shown two fingers moving together.
  *
+ * <p>A finger held still for {@link #LONG_PRESS_MS} and then moved drags, to
+ * select text; not just after a key, when it is a thumb resting between letters.
+ *
  * <p>Typing touches the surface too. A key going down therefore ends whatever
  * gesture the finger pressing it had begun, before its lift can become a click,
  * and a touch that lands within {@link #TYPING_MS} of a key is the next letter
@@ -30,6 +33,8 @@ public final class KeySurface {
 
     static final long TYPING_MS = 300;
     private static final long LOOSE_TAP_MS = 180;
+    public static final long LONG_PRESS_MS = 400;
+    static final long RESTING_MS = 1000;
     /** Where the right edge begins: about one key's width. */
     static final float EDGE = 0.88f;
     private static final float PHANTOM_PX = 200;
@@ -52,6 +57,7 @@ public final class KeySurface {
     private final long[] trailT = new long[8];
     private int trail;                   // how many there have been
     private long lastKey = Long.MIN_VALUE / 2;
+    private final Runnable longPressed;
     private boolean ignoring;            // until every finger has lifted
     private boolean edge;                // this gesture began on the right edge
     private float edgeX;                 // where: it scrolls up and down only
@@ -63,7 +69,9 @@ public final class KeySurface {
     private float downX, downY, strayed;
     private int fingers;
 
-    public KeySurface(GestureRecognizer gestures, Scheduler scheduler) {
+    /** @param longPressed run once a finger held still may drag, or {@code null} */
+    public KeySurface(GestureRecognizer gestures, Scheduler scheduler, Runnable longPressed) {
+        this.longPressed = longPressed;
         this.gestures = gestures;
         this.scheduler = scheduler;
         this.router = new TouchRouter(gestures);
@@ -249,6 +257,7 @@ public final class KeySurface {
 
     private boolean began(long t) {
         ignoring = t - lastKey < TYPING_MS;
+        gestures.setLongPress(t - lastKey < RESTING_MS ? 0 : LONG_PRESS_MS, longPressed);
         return !ignoring;
     }
 

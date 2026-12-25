@@ -84,6 +84,13 @@ public final class GestureRecognizer implements TouchRouter.Listener {
     private long looseTapMs;             // see setLooseTapMs
     private float wheelScale = 1;        // see setWheelScale
 
+    // --- long press then drag: see setLongPress ------------------------------
+    private long longPressMs;            // 0 for never
+    private Runnable longPressed;
+    private boolean grabbed;             // it has been held long enough
+    private boolean longPressPending;
+    private final Runnable longPressTask = this::grab;
+
     // --- tap regions (ours; the original has a floating toolbar instead) ----
     private TapRegions regions;
     private RegionSink regionSink;
@@ -149,6 +156,43 @@ public final class GestureRecognizer implements TouchRouter.Listener {
      */
     public void setLooseTapMs(long ms) {
         looseTapMs = ms;
+    }
+
+    /**
+     * A lone finger held still for this long drags with the left button once it
+     * moves, to select text without the 250 ms a tap-then-drag allows. Nothing
+     * is pressed until it does, so a finger that only rested is still what it
+     * was. 0 for never, which is the default.
+     *
+     * @param feedback run once the finger may move, or {@code null}
+     */
+    public void setLongPress(long ms, Runnable feedback) {
+        longPressMs = ms;
+        longPressed = feedback;
+    }
+
+    private void grab() {
+        longPressPending = false;
+        final int s = slotId[0] >= 0 ? 0 : 1;
+        // A finger creeping along is placing the cursor.
+        if (down != 1 || maxDown != 1 || heldButton != null || externalHold || slotMoved[s]
+                || dist(startX[s], startY[s], curX[s], curY[s]) > cfg.moveThresholdPx / 3) {
+            return;
+        }
+        grabbed = true;
+        startX[s] = curX[s];
+        startY[s] = curY[s];
+        slotPath[s] = 0;
+        if (longPressed != null) {
+            longPressed.run();
+        }
+    }
+
+    private void cancelLongPress() {
+        if (longPressPending) {
+            longPressPending = false;
+            handler.removeCallbacks(longPressTask);
+        }
     }
 
     /**
@@ -255,6 +299,7 @@ public final class GestureRecognizer implements TouchRouter.Listener {
     @Override
     public void touchBegan(int id, float x, float y, long t) {
         final boolean secondFinger = (down == 1);
+        cancelLongPress();
 
         if (down < 2) {
             final int s = (slotId[0] < 0) ? 0 : 1;
@@ -294,6 +339,10 @@ public final class GestureRecognizer implements TouchRouter.Listener {
             if (cfg.inertiaCancelOnDown) {
                 inertia.cancel();
             }
+            if (longPressMs > 0 && heldButton == null) {
+                longPressPending = true;
+                handler.postDelayed(longPressTask, longPressMs);
+            }
         }
 
         down++;
@@ -317,6 +366,14 @@ public final class GestureRecognizer implements TouchRouter.Listener {
             slotPath[s] += dist(prevX, prevY, x, y);
             if (!slotMoved[s]) {
                 slotMoved[s] = hasMoved(s, t);
+                if (slotMoved[s]) {
+                    cancelLongPress();
+                    if (grabbed && maxDown == 1 && heldButton == null) {
+                        sink.mouseDown(Button.LEFT.mask());
+                        heldButton = Button.LEFT;
+                        bumpArmed = cfg.bumpScrollEnabled;
+                    }
+                }
             }
         }
 
@@ -418,6 +475,10 @@ public final class GestureRecognizer implements TouchRouter.Listener {
     }
 
     private boolean hasMoved(int s, long t) {
+        if (grabbed && maxDown == 1) {
+            // Nothing left to tell apart, so start close to where it was put.
+            return dist(startX[s], startY[s], curX[s], curY[s]) >= cfg.moveThresholdPx / 3;
+        }
         if (maxDown == 1 && t - slotDownTime[s] < looseTapMs) {
             return Math.max(Math.abs(curX[s] - startX[s]), Math.abs(curY[s] - startY[s]))
                     >= 2 * cfg.moveThresholdPx;
@@ -514,7 +575,8 @@ public final class GestureRecognizer implements TouchRouter.Listener {
     }
 
     private void updateBumpScroll(float x, float y) {
-        if (!bumpArmed) {
+        // A surface that is not the screen has no border to be at.
+        if (!bumpArmed || viewW <= 0 || viewH <= 0) {
             stopBumpScroll();
             return;
         }
@@ -623,6 +685,8 @@ public final class GestureRecognizer implements TouchRouter.Listener {
 
     /** End of gesture. {@code heldButton} survives on purpose. */
     private void reset() {
+        cancelLongPress();
+        grabbed = false;
         down = 0;
         maxDown = 0;
         slotId[0] = slotId[1] = -1;

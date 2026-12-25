@@ -16,9 +16,10 @@ import java.util.List;
 /** The touch-sensitive keyboard, and above all that typing on it is not pointing. */
 public class KeySurfaceTest {
 
+    private int longPresses;
     private final Harness h = Harness.improved();
     private final KeySurface surface =
-            new KeySurface(new GestureRecognizer(h.cfg, h, h, h.clock), h.clock);
+            new KeySurface(new GestureRecognizer(h.cfg, h, h, h.clock), h.clock, () -> longPresses++);
 
     private void frame(TouchFrame.Action a, float x, float y) {
         surface.handle(new TouchFrame().set(a, 0, h.clock.now()).add(0, x, y));
@@ -133,6 +134,89 @@ public class KeySurfaceTest {
         surface.click(Button.LEFT);
         h.clock.advance(1000);
         assertEquals(List.of("down LEFT", "up LEFT", "down LEFT", "up LEFT"), h.mouse);
+    }
+
+    private void drag(float dx, int steps) {
+        for (int i = 1; i <= steps; i++) {
+            h.clock.advance(10);
+            frame(TouchFrame.Action.MOVE, 500 + dx * i, 200);
+        }
+        frame(TouchFrame.Action.UP, 500 + dx * steps, 200);
+        h.clock.advance(1000);
+    }
+
+    @Test
+    public void holdingStillThenMovingDrags() {
+        frame(TouchFrame.Action.DOWN, 500, 200);
+        h.clock.advance(KeySurface.LONG_PRESS_MS);
+        assertEquals(1, longPresses);
+        assertEquals("nothing is pressed until it moves", List.of(), h.mouse);
+        drag(15, 10);
+        assertEquals(h.mouse.toString(), "down LEFT", h.mouse.get(0));
+        assertEquals(List.of("down LEFT", "up LEFT"), h.buttonEvents());
+        final int up = h.mouse.indexOf("up LEFT");
+        assertTrue(h.mouse.toString(), h.mouse.subList(1, up).stream().anyMatch(s -> s.startsWith("move")));
+        h.clock.advance(5000);
+        assertEquals(0, h.clock.pending());
+    }
+
+    @Test
+    public void aSwipeThatPausesDoesNotDrag() {
+        frame(TouchFrame.Action.DOWN, 500, 200);
+        h.clock.advance(50);
+        frame(TouchFrame.Action.MOVE, 600, 200);
+        h.clock.advance(2 * KeySurface.LONG_PRESS_MS);
+        frame(TouchFrame.Action.MOVE, 700, 200);
+        frame(TouchFrame.Action.UP, 700, 200);
+        h.clock.advance(1000);
+        assertEquals(0, longPresses);
+        assertEquals(List.of(), h.buttonEvents());
+    }
+
+    @Test
+    public void aFingerCreepingAlongDoesNotDrag() {
+        frame(TouchFrame.Action.DOWN, 500, 200);
+        drag(0.6f, 100);
+        assertEquals(0, longPresses);
+        assertEquals(List.of(), h.buttonEvents());
+    }
+
+    @Test
+    public void aThumbRestingBetweenLettersDoesNotDrag() {
+        surface.keyPressed(h.clock.now());
+        h.clock.advance(KeySurface.TYPING_MS + 10);
+        frame(TouchFrame.Action.DOWN, 500, 200);
+        h.clock.advance(KeySurface.LONG_PRESS_MS);
+        drag(15, 10);
+        assertEquals(0, longPresses);
+        assertEquals(List.of(), h.buttonEvents());
+    }
+
+    @Test
+    public void aKeyEndsADrag() {
+        frame(TouchFrame.Action.DOWN, 500, 200);
+        h.clock.advance(KeySurface.LONG_PRESS_MS);
+        h.clock.advance(10);
+        frame(TouchFrame.Action.MOVE, 560, 200);
+        assertEquals(List.of("down LEFT"), h.buttonEvents());
+        surface.keyPressed(h.clock.now());
+        assertEquals(List.of("down LEFT", "up LEFT"), h.buttonEvents());
+    }
+
+    /** With no screen to be at the border of, the cursor used to run off down and right. */
+    @Test
+    public void aTapThenDragGoesOnlyWhereTheFingerDoes() {
+        frame(TouchFrame.Action.DOWN, 500, 200);
+        h.clock.advance(60);
+        frame(TouchFrame.Action.UP, 500, 200);
+        h.clock.advance(100);
+        frame(TouchFrame.Action.DOWN, 500, 200);
+        h.clock.advance(50);
+        frame(TouchFrame.Action.MOVE, 420, 200);
+        final int moved = h.mouse.size();
+        h.clock.advance(2000);
+        assertEquals(h.mouse.toString(), moved, h.mouse.size());
+        assertTrue(h.mouse.toString(), h.mouse.stream().noneMatch(s -> s.startsWith("move 31.5")));
     }
 
     private long wheelClicks() {
