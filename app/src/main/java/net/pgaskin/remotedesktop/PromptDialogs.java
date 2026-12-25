@@ -4,6 +4,7 @@
 package net.pgaskin.remotedesktop;
 
 import android.app.Activity;
+import android.content.ClipboardManager;
 import android.content.DialogInterface;
 import android.text.InputType;
 import android.view.ContextThemeWrapper;
@@ -16,6 +17,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 
@@ -265,12 +267,30 @@ final class PromptDialogs implements Prompt.Handler {
         box.setHint(hint);
         final TextInputEditText text = box.findViewById(R.id.value);
         text.setInputType(inputType);
+        // For a password copied from a manager: a phone with a physical
+        // keyboard may have no paste key, and the long-press menu is easy to
+        // miss.
+        box.setEndIconMode(TextInputLayout.END_ICON_CUSTOM);
+        box.setEndIconDrawable(R.drawable.ic_paste);
+        box.setEndIconContentDescription(R.string.paste_title);
+        box.setEndIconOnClickListener(v -> paste(text));
         if (wanted) {
             ((ViewGroup.MarginLayoutParams) box.getLayoutParams()).bottomMargin =
                     Dialogs.dp(activity, 8);
             form.addView(box);
         }
         return text;
+    }
+
+    /** Pastes into a field, or says why nothing was: managers clear their copies. */
+    private void paste(EditText field) {
+        final ClipboardManager cm = activity.getSystemService(ClipboardManager.class);
+        if (cm == null || !cm.hasPrimaryClip()) {
+            Toast.makeText(activity, R.string.paste_empty, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        field.requestFocus();
+        field.onTextContextMenuItem(android.R.id.paste);
     }
 
     /**
