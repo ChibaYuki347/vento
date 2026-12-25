@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-FileCopyrightText: 2026 The Vento Titan contributors
+    SPDX-License-Identifier: GPL-3.0-or-later
+
+    The paste button under a password field. At the end of its row, so that
+    nothing else is below it for a thumb that lands low.
+-->
+<com.google.android.material.button.MaterialButton
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/paste"
+    style="@style/Widget.Material3.Button.TonalButton"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="end"
+    android:text="@string/paste_title"
+    app:icon="@drawable/ic_paste" />
