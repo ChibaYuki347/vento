@@ -55,6 +55,7 @@ remotedesktop-rfb = { path = "../backends/modules/rfb" }
 remotedesktop-ironrdp = { path = "../backends/modules/ironrdp" }
 remotedesktop-rustdesk = { path = "../backends/modules/rustdesk" }
 remotedesktop-spice = { path = "../backends/modules/spice" }
+remotedesktop-glkvm = { path = "../backends/modules/glkvm" }
 remotedesktop-libvnc = { path = "../backends/modules/libvnc" }
 remotedesktop-tigervnc = { path = "../backends/modules/tigervnc" }
 remotedesktop-freerdp = { path = "../backends/modules/freerdp" }

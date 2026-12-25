@@ -336,7 +336,8 @@ public final class PhysicalKeyboard {
         return keysym == Keysym.SHIFT_L || keysym == Keysym.SHIFT_R
                 || keysym == Keysym.CONTROL_L || keysym == Keysym.CONTROL_R
                 || keysym == Keysym.ALT_L || keysym == Keysym.SUPER_L
-                || keysym == Keysym.SUPER_R || keysym == Keysym.ISO_LEVEL3_SHIFT;
+                || keysym == Keysym.SUPER_R || keysym == Keysym.HYPER_L
+                || keysym == Keysym.ISO_LEVEL3_SHIFT;
     }
 
     /**

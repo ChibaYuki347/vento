@@ -49,6 +49,7 @@ members = [
     "backends/modules/tigervnc",
     "backends/modules/freerdp",
     "backends/modules/realvnc",
+    "backends/modules/glkvm",
 ]
 # Every member but the Linux platform crate, whose build script builds dav1d
 # and FFmpeg (minutes, once per target directory): a bare `cargo build`, `test`
@@ -69,6 +70,7 @@ default-members = [
     "backends/modules/tigervnc",
     "backends/modules/freerdp",
     "backends/modules/realvnc",
+    "backends/modules/glkvm",
 ]
 exclude = ["third_party", "linux"]
 

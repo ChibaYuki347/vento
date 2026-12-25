@@ -1,0 +1,30 @@
+# A client for GL.iNet's KVMs (Comet), whose firmware is a PiKVM derivative:
+# kvmd's HTTP API over TLS, input and state on one WebSocket, H.264 on another.
+[package]
+name = "remotedesktop-glkvm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "remotedesktop_glkvm"
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+log.workspace = true
+remotedesktop-runtime.workspace = true
+remotedesktop-api.workspace = true
+base64 = "0.22"
+# WebSocket masks and keys.
+ring = "0.17"
+serde_json = "1"
+rustls = { version = "0.23", default-features = false, features = [
+    "ring",
+    "std",
+    "tls12",
+    "logging",
+] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+remotedesktop-platform-android.workspace = true

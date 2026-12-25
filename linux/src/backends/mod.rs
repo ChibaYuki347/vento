@@ -184,6 +184,7 @@ pub fn all() -> Vec<&'static Kind> {
         &remotedesktop_realvnc::KIND,
         &remotedesktop_spice::backend::KIND,
         &remotedesktop_rustdesk::backend::KIND,
+        &remotedesktop_glkvm::backend::KIND,
     ]
 }
 

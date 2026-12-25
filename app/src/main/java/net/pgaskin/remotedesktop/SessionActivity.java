@@ -201,7 +201,9 @@ public final class SessionActivity extends Activity
             case "rfb", "libvnc", "tigervnc", "realvnc" -> true;
             default -> false;
         };
-        view.setSymKeysym(mac ? Keysym.SUPER_L : Keysym.CONTROL_L);
+        // A KVM may be showing either, and its backend knows which.
+        view.setSymKeysym("glkvm".equals(backendId()) ? Keysym.HYPER_L
+                : mac ? Keysym.SUPER_L : Keysym.CONTROL_L);
         view.setEdgeScrollScale(mac ? 1 : 5);
         // The setting, or --ez hud true for a session started from the command
         // line.

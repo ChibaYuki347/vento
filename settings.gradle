@@ -28,6 +28,7 @@ include ':backends:freerdp'
 include ':backends:realvnc'
 include ':backends:rustdesk'
 include ':backends:spice'
+include ':backends:glkvm'
 // Protocol modules live in backends/modules/ but keep their short project paths.
 project(':backends:rfb').projectDir = file('backends/modules/rfb')
 project(':backends:libvnc').projectDir = file('backends/modules/libvnc')
@@ -37,6 +38,7 @@ project(':backends:freerdp').projectDir = file('backends/modules/freerdp')
 project(':backends:realvnc').projectDir = file('backends/modules/realvnc')
 project(':backends:rustdesk').projectDir = file('backends/modules/rustdesk')
 project(':backends:spice').projectDir = file('backends/modules/spice')
+project(':backends:glkvm').projectDir = file('backends/modules/glkvm')
 include ':control'
 
 include ':plugins'

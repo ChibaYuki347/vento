@@ -116,6 +116,7 @@ final backendModules = [
         ':backends:ironrdp' : 'remotedesktop-ironrdp',
         ':backends:freerdp' : 'remotedesktop-freerdp',
         ':backends:spice'   : 'remotedesktop-spice',
+        ':backends:glkvm'   : 'remotedesktop-glkvm',
 ]
 
 dependencies {

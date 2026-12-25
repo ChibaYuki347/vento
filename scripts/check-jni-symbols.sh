@@ -60,6 +60,7 @@ MODULES=(
     "realvnc:net/pgaskin/remotedesktop/backend/realvnc/RealVncTraffic:remotedesktop_realvnc:meson:exported"
     "rustdesk:net/pgaskin/remotedesktop/backend/rustdesk/RustDeskNatives:remotedesktop_rustdesk:cargo:registered"
     "spice:net/pgaskin/remotedesktop/backend/spice/SpiceNatives:remotedesktop_spice:cargo:registered"
+    "glkvm:net/pgaskin/remotedesktop/backend/glkvm/GlKvmNatives:remotedesktop_glkvm:cargo:registered"
 )
 
 # The class every registered library calls back, compiled once in :backends.

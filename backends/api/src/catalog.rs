@@ -74,8 +74,11 @@ mod realvnc;
 mod spice;
 #[path = "../../modules/rustdesk/catalog.rs"]
 mod rustdesk;
+#[path = "../../modules/glkvm/catalog.rs"]
+mod glkvm;
 
 pub use freerdp::FREERDP;
+pub use glkvm::GLKVM;
 pub use ironrdp::IRONRDP;
 pub use libvnc::LIBVNC;
 pub use realvnc::REALVNC;
@@ -84,8 +87,8 @@ pub use rustdesk::RUSTDESK;
 pub use spice::SPICE;
 pub use tigervnc::TIGERVNC;
 
-/// All eight, in picker order.
-pub static ALL: [&About; 8] = [&RFB, &LIBVNC, &TIGERVNC, &FREERDP, &IRONRDP, &REALVNC, &SPICE, &RUSTDESK];
+/// All nine, in picker order.
+pub static ALL: [&About; 9] = [&RFB, &LIBVNC, &TIGERVNC, &FREERDP, &IRONRDP, &REALVNC, &SPICE, &RUSTDESK, &GLKVM];
 
 /// A placeholder entry for testing the rules that read one: pinned under
 /// the address, no domain, no options.

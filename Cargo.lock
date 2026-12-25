@@ -2537,6 +2537,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "remotedesktop-glkvm"
+version = "0.0.1"
+dependencies = [
+ "base64",
+ "log",
+ "remotedesktop-api",
+ "remotedesktop-platform-android",
+ "remotedesktop-runtime",
+ "ring",
+ "rustls",
+ "serde_json",
+]
+
+[[package]]
 name = "remotedesktop-ironrdp"
 version = "0.0.1"
 dependencies = [

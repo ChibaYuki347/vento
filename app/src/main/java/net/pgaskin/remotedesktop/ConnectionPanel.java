@@ -137,6 +137,7 @@ final class ConnectionPanel {
     private List<String> factShape = List.of();
     private final List<TextView> factValues = new ArrayList<>();
 
+    private final java.util.Map<String, String> portNames = new java.util.HashMap<>();
     private String desktopName;             // once the protocol has sent it
 
     private boolean polling;
@@ -474,8 +475,11 @@ final class ConnectionPanel {
         final List<BackendOption.Choice> choices = new ArrayList<>();
         for (int i = 0; i < displays.size(); i++) {
             final Monitor m = displays.get(i);
-            choices.add(new BackendOption.Choice(String.valueOf(i),
-                    activity.getString(R.string.panel_display_value, i + 1, m.width(), m.height())));
+            // A KVM's displays are computers, which it has names for.
+            final String name = portNames.get("Port " + (i + 1));
+            choices.add(new BackendOption.Choice(String.valueOf(i), name != null && !name.isEmpty()
+                    ? (i + 1) + " · " + name
+                    : activity.getString(R.string.panel_display_value, i + 1, m.width(), m.height())));
         }
         if (displayOptions != null && choices.equals(displayChoices)) {
             displayOptions.refresh();
@@ -610,7 +614,11 @@ final class ConnectionPanel {
     private void setFacts(List<ConnectionFact> all) {
         final List<ConnectionFact> rows = new ArrayList<>();
         desktopName = null;
+        portNames.clear();
         for (ConnectionFact f : all) {
+            if (f.label() != null && f.label().startsWith("Port ")) {
+                portNames.put(f.label(), f.value());
+            }
             if (f.field() == ConnectionFact.Field.DESKTOP_NAME) {
                 // Shown as the panel's heading, not as a row.
                 desktopName = f.value();

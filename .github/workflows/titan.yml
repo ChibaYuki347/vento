@@ -54,6 +54,24 @@ jobs:
       - run: python3 "$MESON" compile -C build/host
       - run: python3 scripts/testmacauth/test.py build/host/backends/modules/libvnc/cpp/vento_libvnc_probe
 
+  kvm:
+    name: KVM test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true # the workspace's manifests are in some of them
+      - run: ./patch.sh -n
+      - run: rustup toolchain install
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: kvm-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: kvm-${{ hashFiles('Cargo.lock') }}-
+      - run: cargo test --locked -p remotedesktop-glkvm -p remotedesktop-api
+
   apk:
     name: APK
     runs-on: ubuntu-latest

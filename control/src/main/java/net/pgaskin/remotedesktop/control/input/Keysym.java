@@ -24,6 +24,8 @@ public final class Keysym {
     public static final int ALT_L = 0xffe9;               // 65513
     public static final int SUPER_L = 0xffeb;             // 65515
     public static final int SUPER_R = 0xffec;
+    /** No key here: Ctrl or Cmd, as the KVM backend knows which computer it shows. */
+    public static final int HYPER_L = 0xffed;
     public static final int ISO_LEVEL3_SHIFT = 0xfe03;    // 65027, AltGr / macOS Option
 
     // Editing and navigation.
