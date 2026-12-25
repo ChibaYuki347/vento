@@ -91,7 +91,7 @@ jobs:
           else
             echo "::warning::DEBUG_KEYSTORE_BASE64 is not set, signing with a throwaway key"
           fi
-      - run: ./gradlew :app:assembleDebug
+      - run: ./gradlew :app:assembleDebug -Pabis=arm64-v8a # the phone's only ABI
       - run: mv app/build/outputs/apk/debug/app-debug.apk vento-titan.apk
       - run: $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs vento-titan.apk
       - uses: actions/upload-artifact@v7

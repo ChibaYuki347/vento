@@ -54,15 +54,19 @@ vnc_sources = files(
   vnc_dir / 'src/libvncclient/sockets.c',
   vnc_dir / 'src/libvncclient/tls_gnutls.c',
   vnc_dir / 'src/libvncclient/vncviewer.c',
-  # Ours, for crypto_included.c, whose half that Apple's authentication needs
-  # is stubs.
-  'crypto_nettle.c',
-  vnc_dir / 'src/common/d3des.c',
   vnc_dir / 'src/common/minilzo.c',
   vnc_dir / 'src/common/sha1.c',
   vnc_dir / 'src/common/sockets.c',
   vnc_dir / 'src/common/turbojpeg.c',
 )
+
+# Ours, for crypto_included.c, whose half that Apple's authentication needs is
+# stubs. A library of its own because nettle's headers are C11 (alignas) where
+# the rest is C90; d3des.c is here since only the crypto calls it.
+vnccrypto_lib = static_library('vnccrypto', 'crypto_nettle.c', vnc_dir / 'src/common/d3des.c', rfbconfig_h,
+  include_directories: include_directories('.', vnc_dir / 'include', vnc_dir / 'src/common'),
+  c_args: vendored_args,
+  dependencies: [gnutls_dep, hogweed_dep, nettle_dep])
 
 vncclient_lib = static_library('vncclient', vnc_sources, rfbconfig_h,
   include_directories: include_directories('.', vnc_dir / 'include', vnc_dir / 'src/libvncserver',
@@ -72,7 +76,8 @@ vncclient_lib = static_library('vncclient', vnc_sources, rfbconfig_h,
   # extensions, which Meson calls gnu89).
   c_args: vendored_args + ['-DLIBVNCSERVER_HAVE_LIBJPEG', '-DLIBVNCSERVER_HAVE_LIBZ'],
   override_options: ['c_std=gnu89'],
-  dependencies: [jpeg_dep, gnutls_dep, hogweed_dep, nettle_dep, zlib_dep, threads_dep])
-vncclient_dep = declare_dependency(link_with: vncclient_lib, sources: rfbconfig_h,
+  link_with: vnccrypto_lib,
+  dependencies: [jpeg_dep, gnutls_dep, zlib_dep, threads_dep])
+vncclient_dep = declare_dependency(link_with: [vncclient_lib, vnccrypto_lib], sources: rfbconfig_h,
   include_directories: include_directories('.', vnc_dir / 'include', is_system: true),
   dependencies: [jpeg_dep, gnutls_dep, hogweed_dep, nettle_dep, zlib_dep, threads_dep])
