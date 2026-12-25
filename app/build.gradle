@@ -22,7 +22,7 @@ android {
     compileSdk 36
 
     defaultConfig {
-        applicationId "net.pgaskin.remotedesktop"
+        applicationId "io.github.chibayuki347.ventotitan"
         minSdk 31
         targetSdk 36
         versionCode 8

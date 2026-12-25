@@ -1,0 +1,62 @@
+name: Titan APK
+
+# Builds the APK for this fork (Unihertz Titan 2 Elite). The upstream workflows
+# are limited to master, which mirrors pgaskin/vento.
+
+on:
+  push:
+    branches:
+      - 'titan'
+      - 'titan-*'
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: titan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: gradle
+      - run: ./gradlew :control:test
+      - run: yes | ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager --licenses; ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager 'ndk;28.2.13676358' 'build-tools;36.0.0'
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build # for Meson, which Gradle fetches
+      - run: ./patch.sh -n
+      - run: ./gradlew :backends:fetchCryptoSources
+      - run: rustup toolchain install # install the toolchain pinned by rust-toolchain.toml
+      - run: cargo install cargo-ndk@4.1.2
+      # Android only installs an update signed with the same key. Without the
+      # secret each run gets a new throwaway key, and the app has to be
+      # uninstalled before the next build can be installed.
+      - name: Use the fork's signing key
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            mkdir -p ~/.android
+            echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > ~/.android/debug.keystore
+          else
+            echo "::warning::DEBUG_KEYSTORE_BASE64 is not set, signing with a throwaway key"
+          fi
+      - run: ./gradlew :app:assembleDebug
+      - run: mv app/build/outputs/apk/debug/app-debug.apk vento-titan.apk
+      - run: $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs vento-titan.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          path: vento-titan.apk
+          archive: false
+          if-no-files-found: error

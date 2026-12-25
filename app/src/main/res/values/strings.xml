@@ -4,7 +4,7 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name">Vento</string>
+    <string name="app_name">Vento Titan</string>
     <string name="nav_back">Back</string>
 
     <!-- home -->
