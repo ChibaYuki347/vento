@@ -34,7 +34,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."   # the build is at the repository root
 
-PKG=net.pgaskin.remotedesktop.debug
+PKG=io.github.chibayuki347.ventotitan.debug
 ACT="$PKG/net.pgaskin.remotedesktop.SessionActivity"
 BUILD=1
 HUD=false
