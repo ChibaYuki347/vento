@@ -64,6 +64,7 @@ final class KeyIcons {
     static final String KEYBOARD = "keyboard";
     static final String MOUSE = "mouse";
     static final String MACHINES = "machines";
+    static final String VIEWS = "views";
     static final String GRIP = "grip";
 
     private static final Map<String, Icon> CACHE = new HashMap<>();
@@ -104,6 +105,7 @@ final class KeyIcons {
             case KEYBOARD -> new Icon(keyboard(), 0.09f);
             case MOUSE -> new Icon(mouse(), 0.09f);
             case MACHINES -> new Icon(machines(), 0.09f);
+            case VIEWS -> new Icon(views(), 0.09f);
             case GRIP -> new Icon(grip(), 0.09f);
             default -> null;
         };
@@ -163,6 +165,20 @@ final class KeyIcons {
         p.lineTo(0.94f, 0.14f);
         p.lineTo(0.94f, 0.60f);
         p.lineTo(0.68f, 0.60f);
+        return p;
+    }
+
+    /** A frame's four corners, around the part of the picture that is wanted. */
+    private static Path views() {
+        final Path p = new Path();
+        for (int i = 0; i < 4; i++) {
+            final float x = i % 2 == 0 ? 0.10f : 0.90f, y = i < 2 ? 0.14f : 0.86f;
+            final float in = i % 2 == 0 ? 0.24f : -0.24f, down = i < 2 ? 0.22f : -0.22f;
+            p.moveTo(x + in, y);
+            p.lineTo(x, y);
+            p.lineTo(x, y + down);
+        }
+        p.addRect(0.34f, 0.38f, 0.66f, 0.62f, Path.Direction.CW);
         return p;
     }
 

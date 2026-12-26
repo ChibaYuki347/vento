@@ -5,6 +5,7 @@ package net.pgaskin.remotedesktop.control;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import net.pgaskin.remotedesktop.control.harness.FakeScheduler;
@@ -79,6 +80,38 @@ public class CursorControllerTest {
         }
         assertEquals("and it ends up in the middle again", VIEW_W / 2f, cursor.screenX(), 1e-2);
         assertEquals(VIEW_H / 2f, cursor.screenY(), 1e-2);
+    }
+
+    @Test
+    public void aHeldPictureStaysWhileThePointerCrossesIt() {
+        cursor.hold(FB_W / 2f + 100, FB_H / 2f, 2.0f);
+        assertTrue(cursor.isHeld());
+        final float ox = viewport.originX(), oy = viewport.originY();
+        cursor.mouseMove(VIEW_W * 0.3f, 0);
+        cursor.mouseMove(-VIEW_W * 0.5f, 20);
+        assertEquals(ox, viewport.originX(), 1e-1);
+        assertEquals(oy, viewport.originY(), 1e-1);
+    }
+
+    @Test
+    public void aHeldPictureFollowsAPointerThatWouldLeaveIt() {
+        cursor.hold(FB_W / 2f, FB_H / 2f, 2.0f);
+        for (int i = 0; i < 2000; i++) {
+            cursor.mouseMove(-10, 0);
+            assertTrue(cursor.screenX() >= 0);
+        }
+        assertEquals("as far as the desktop goes", 0f, cursor.x(), 1e-3);
+        assertEquals(0f, viewport.originX(), 1e-2);
+    }
+
+    @Test
+    public void aPointerElsewhereIsBroughtIntoAHeldPicture() {
+        cursor.setPosition(0, 0);
+        cursor.hold(FB_W / 2f, FB_H / 2f, 4.0f);
+        assertEquals(VIEW_W / 2f, cursor.screenX(), 1e-1);
+        assertEquals(VIEW_H / 2f, cursor.screenY(), 1e-1);
+        cursor.setPosition(20, 20);
+        assertFalse(cursor.isHeld());
     }
 
     @Test

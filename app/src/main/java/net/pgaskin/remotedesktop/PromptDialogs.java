@@ -200,7 +200,7 @@ final class PromptDialogs implements Prompt.Handler {
      * system one's action key. On a key's release, since a release that arrives
      * at the next field would move the focus on from there as well.
      */
-    private static void onEnter(EditText field, Runnable then) {
+    static void onEnter(EditText field, Runnable then) {
         field.setOnEditorActionListener((v, action, event) -> {
             if (event == null || event.getAction() == KeyEvent.ACTION_UP) {
                 then.run();

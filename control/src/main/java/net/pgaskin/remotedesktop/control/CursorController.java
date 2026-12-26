@@ -75,6 +75,10 @@ public final class CursorController implements MouseSink {
     private float offX, offY;
     private static final float OFF_EASE = 0.5f; // px back per px moved
 
+    // The picture stays where it was put, and the pointer crosses it.
+    private boolean held;
+    private static final float HOLD = 0.48f; // of the window, either side of its middle
+
     // Motion owed to the far end, in desktop pixels, not yet whole. The wire
     // carries integers, and a slow drag is a stream of deltas each smaller than
     // one, so rounding every event on its own would send nothing at all.
@@ -165,7 +169,50 @@ public final class CursorController implements MouseSink {
         return suppressedCount;
     }
 
+    /**
+     * Show the desktop around this point, and keep to it: the pointer crosses
+     * the picture instead of moving it, which only follows a pointer that would
+     * leave the window. Until {@link #letGo}, or anything else that puts the
+     * pointer in the middle.
+     */
+    public void hold(float dx, float dy, float scale) {
+        viewport.centreOn(dx, dy, scale);
+        if (!relative) {
+            held = true;
+            final float sx = screenX() - viewport.centreScreenX();
+            final float sy = screenY() - viewport.centreScreenY();
+            if (Math.abs(sx) > viewport.contentWidth() * HOLD
+                    || Math.abs(sy) > viewport.contentHeight() * HOLD) {
+                x = Viewport.clamp(viewport.toDesktopX(viewport.centreScreenX()),
+                        0, viewport.desktopWidth() - 1);
+                y = Viewport.clamp(viewport.toDesktopY(viewport.centreScreenY()),
+                        0, viewport.desktopHeight() - 1);
+                post();
+            }
+            holdStill();
+        }
+        changed();
+    }
+
+    /** Back to a picture that follows the pointer, from where they are now. */
+    public void letGo() {
+        held = false;
+    }
+
+    public boolean isHeld() {
+        return held;
+    }
+
+    private void holdStill() {
+        final float halfW = viewport.contentWidth() * HOLD;
+        final float halfH = viewport.contentHeight() * HOLD;
+        offX = Viewport.clamp(screenX() - viewport.centreScreenX(), -halfW, halfW);
+        offY = Viewport.clamp(screenY() - viewport.centreScreenY(), -halfH, halfH);
+        follow(viewport.getScale());
+    }
+
     public void setPosition(float dx, float dy) {
+        held = false;
         offX = offY = 0;
         x = Viewport.clamp(dx, 0, viewport.desktopWidth() - 1);
         y = Viewport.clamp(dy, 0, viewport.desktopHeight() - 1);
@@ -207,7 +254,7 @@ public final class CursorController implements MouseSink {
             changed();
             return;
         }
-        if (offX != 0 || offY != 0) {
+        if (held || offX != 0 || offY != 0) {
             // It was put where it is, so neither it nor the picture moves,
             // short of leaving it under whatever has just appeared.
             viewport.setInsets(left, top, right, bottom);
@@ -246,6 +293,7 @@ public final class CursorController implements MouseSink {
 
     /** CursorDriver.b: put the cursor back at the middle of the viewport. */
     public void centreCursor(boolean send) {
+        held = false;
         offX = offY = 0;
         x = Viewport.clamp(viewport.toDesktopX(viewport.centreScreenX()),
                 0, viewport.desktopWidth() - 1);
@@ -276,6 +324,11 @@ public final class CursorController implements MouseSink {
         x = Viewport.clamp(x + dx / s, 0, viewport.desktopWidth() - 1);
         y = Viewport.clamp(y + dy / s, 0, viewport.desktopHeight() - 1);
         post();
+        if (held) {
+            holdStill();
+            changed();
+            return;
+        }
         if ((offX != 0 || offY != 0) && buttons == 0) {
             final float off = (float) Math.hypot(offX, offY);
             final float keep = Math.max(0, 1 - OFF_EASE * (float) Math.hypot(dx, dy) / off);

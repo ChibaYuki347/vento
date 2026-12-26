@@ -11,6 +11,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.radiobutton.MaterialRadioButton;
+import com.google.android.material.textfield.TextInputLayout;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -19,10 +20,12 @@ import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.util.Log;
 import android.view.ContextThemeWrapper;
+import android.view.Gravity;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.window.OnBackInvokedDispatcher;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.RadioGroup;
@@ -38,6 +41,8 @@ import net.pgaskin.remotedesktop.control.input.PhysicalKeyboard;
 import net.pgaskin.remotedesktop.control.input.TapRegions;
 import net.pgaskin.remotedesktop.session.SessionView;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -276,6 +281,7 @@ public final class SessionActivity extends Activity
         }
         view.setEdgeScrollScale(mac ? 1 : 5);
         view.setMachineButton("glkvm".equals(backendId()));
+        view.setViewsButton(connection != null);
         view.post(this::updatePasswordKey); // once it has a size to lay the row out in
         // The setting, or --ez hud true for a session started from the command
         // line.
@@ -881,6 +887,9 @@ public final class SessionActivity extends Activity
             machines = dialogs.track(Dialogs.builder(this)
                     .setTitle(R.string.machines_title)
                     .setSingleChoiceItems(names, now.display(), (d, which) -> {
+                        if (view != null) {
+                            view.showWhole(); // a view is of the other one's desktop
+                        }
                         asked.backend().requestDisplay(which);
                         d.dismiss();
                     })
@@ -890,6 +899,94 @@ public final class SessionActivity extends Activity
     }
 
     private AlertDialog machines;
+
+    // ---- saved views -------------------------------------------------------
+
+    private AlertDialog views;
+
+    /** The saved parts of this desktop: show one, or save what is on screen. */
+    @Override
+    public void viewsRequested() {
+        if (session == null || session.isClosed() || connection == null
+                || session.backend().state() != Backend.State.CONNECTED
+                || (views != null && views.isShowing())) {
+            return;
+        }
+        final String key = SavedViews.key(connection, session.backend().facts().display());
+        final List<SavedViews.Saved> saved = SavedViews.all(this, key);
+        final AlertDialog.Builder b = Dialogs.builder(this)
+                .setTitle(R.string.views_title)
+                .setItems(names(saved, getString(R.string.views_whole)), (d, which) -> {
+                    if (which == 0) {
+                        view.showWhole();
+                    } else {
+                        view.showArea(saved.get(which - 1).area());
+                    }
+                })
+                .setPositiveButton(R.string.views_save, (d, w) ->
+                        saveView(key, view.visibleArea(), saved.size() + 1))
+                .setNegativeButton(android.R.string.cancel, null);
+        if (!saved.isEmpty()) {
+            b.setNeutralButton(R.string.settings_delete, (d, w) -> deleteView(key, saved));
+        }
+        views = dialogs.track(b.show());
+    }
+
+    private static String[] names(List<SavedViews.Saved> saved, String first) {
+        final List<String> out = new ArrayList<>();
+        if (first != null) {
+            out.add(first);
+        }
+        for (SavedViews.Saved v : saved) {
+            out.add(v.name());
+        }
+        return out.toArray(new String[0]);
+    }
+
+    @SuppressLint("InflateParams")
+    private void saveView(String key, float[] area, int number) {
+        final TextInputLayout box = (TextInputLayout) getLayoutInflater()
+                .inflate(R.layout.item_option_text, null);
+        box.setHint(R.string.views_name);
+        final EditText name = box.findViewById(R.id.value);
+        final String unnamed = getString(R.string.views_unnamed, number);
+        final FrameLayout form = new FrameLayout(this);
+        final int pad = Dialogs.padding(this);
+        form.setPadding(pad, Dialogs.dp(this, 8), pad, 0);
+        form.addView(box);
+        final Runnable save = () -> {
+            final String typed = name.getText().toString().trim();
+            SavedViews.save(this, key,
+                    new SavedViews.Saved(typed.isEmpty() ? unnamed : typed, area));
+            view.showArea(area);
+        };
+        final AlertDialog dialog = Dialogs.builder(this)
+                .setTitle(R.string.views_save)
+                .setView(form)
+                .setPositiveButton(R.string.views_save_do, (d, w) -> save.run())
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        // As the sign-in form is: at the top, clear of the keyboard.
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            dialog.getWindow().setSoftInputMode(
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        }
+        views = dialogs.track(dialog);
+        dialog.show();
+        PromptDialogs.onEnter(name,
+                () -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick());
+        name.requestFocus();
+    }
+
+    private void deleteView(String key, List<SavedViews.Saved> saved) {
+        views = dialogs.track(Dialogs.builder(this)
+                .setTitle(R.string.views_delete)
+                .setItems(names(saved, null), (d, which) ->
+                        SavedViews.delete(this, key, saved.get(which).name()))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show());
+    }
 
     /**
      * The sound switch is on the panel, and the session reports when it is

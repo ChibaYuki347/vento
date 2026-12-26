@@ -165,6 +165,7 @@ public final class Connections {
         list.removeIf(c -> ids.contains(c.id()));
         write(ctx, list);
         for (String id : ids) {
+            SavedViews.forget(ctx, id);
             for (File f : new File[]{thumbnailFile(ctx, id), legacyThumbnailFile(ctx, id)}) {
                 if (f.exists() && !f.delete()) {
                     Log.w(TAG, "could not delete preview for " + id);
@@ -185,6 +186,9 @@ public final class Connections {
      */
     public static int deleteAll(Context ctx) {
         final int had = all(ctx).size();
+        for (Connection c : all(ctx)) {
+            SavedViews.forget(ctx, c.id());
+        }
         write(ctx, List.of());
         clearThumbnails(ctx);
         return had;

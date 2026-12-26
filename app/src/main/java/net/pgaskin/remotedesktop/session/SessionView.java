@@ -91,6 +91,9 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         /** The toolbar's button for a KVM's computers. */
         void machinesRequested();
 
+        /** The toolbar's button for the saved parts of the desktop. */
+        void viewsRequested();
+
         /**
          * The connection is established. The activity needs this for itself:
          * credentials entered at a prompt are only known to be correct now,
@@ -710,7 +713,51 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         } else {
             viewport.centreOn(cursor.x(), cursor.y(), viewport.snapScale(viewport.getScale()));
             cursor.setPosition(cursor.x(), cursor.y());
+            if (area != null) {
+                showArea(area);
+            }
         }
+        baseScale = viewport.getScale();
+        invalidate();
+    }
+
+    // ---- parts of the desktop ----------------------------------------------
+
+    /** The part being shown, or null once a pinch has changed it. */
+    private float[] area;
+
+    /**
+     * The part of the desktop in the window: its middle and its width, as
+     * fractions of the desktop, whose size may be another one next time.
+     */
+    public float[] visibleArea() {
+        final float w = viewport.desktopWidth(), h = viewport.desktopHeight();
+        return new float[]{
+                viewport.toDesktopX(viewport.centreScreenX()) / w,
+                viewport.toDesktopY(viewport.centreScreenY()) / h,
+                viewport.contentWidth() / viewport.getScale() / w};
+    }
+
+    /** Show a {@link #visibleArea}, and keep the picture there. */
+    public void showArea(float[] part) {
+        if (!placed || part[2] <= 0) {
+            return;
+        }
+        area = part.clone();
+        final float w = viewport.desktopWidth(), h = viewport.desktopHeight();
+        final float scale = viewport.contentWidth() / (part[2] * w);
+        cursor.hold(part[0] * w, part[1] * h,
+                Math.max(viewport.minScale(), Math.min(viewport.maxScale(), scale)));
+        baseScale = viewport.getScale();
+        invalidate();
+    }
+
+    /** Show all of it, following the pointer again. */
+    public void showWhole() {
+        area = null;
+        viewport.setFocus(cursor.x(), cursor.y());
+        viewport.zoomToFit();
+        cursor.setPosition(cursor.x(), cursor.y());
         baseScale = viewport.getScale();
         invalidate();
     }
@@ -848,6 +895,8 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
 
     @Override
     public void zoomChanged(float factor) {
+        area = null;
+        cursor.letGo();
         viewport.setScale(baseScale * factor);
         if (cfg.recentreCursorOnZoom) {
             cursor.centreCursor(true);
@@ -1228,6 +1277,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
             case TapRegions.DISCONNECT -> host.disconnectRequested();
             case TapRegions.INFORMATION -> host.informationRequested();
             case TapRegions.MACHINES -> host.machinesRequested();
+            case TapRegions.VIEWS -> host.viewsRequested();
             case TapRegions.MOUSE -> {
                 if (backend.viewOnly()) {
                     return false;
@@ -1310,6 +1360,14 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
 
     private boolean machineButton;
 
+    /** Whether the toolbar has the button for the saved parts of the desktop. */
+    public void setViewsButton(boolean shown) {
+        viewsButton = shown;
+        syncToolbarState();
+    }
+
+    private boolean viewsButton;
+
     /**
      * A view-only session gets a shorter toolbar rather than two disabled
      * buttons, since the keyboard and the mouse overlay are not available. The
@@ -1320,6 +1378,9 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         final List<Toolbar.Item> items = new ArrayList<>(backend.viewOnly()
                 ? Toolbar.standard().subList(0, 2)
                 : Toolbar.standard());
+        if (viewsButton) {
+            items.add(2, new Toolbar.Item(TapRegions.VIEWS, "views"));
+        }
         if (machineButton) {
             items.add(2, new Toolbar.Item(TapRegions.MACHINES, "machines"));
         }
