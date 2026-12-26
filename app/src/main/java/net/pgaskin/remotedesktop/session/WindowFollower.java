@@ -78,7 +78,7 @@ public final class WindowFollower {
         if (!enabled) {
             return;
         }
-        final int[] size = withRoom(deviceSize(activity));
+        final int[] size = wantedSize(activity);
         if (size == null) {
             return;
         }
@@ -90,6 +90,9 @@ public final class WindowFollower {
         }
         followedW = size[0];
         followedH = size[1];
+        if (backend.desktopWidth() == size[0] && backend.desktopHeight() == size[1]) {
+            return; // it was opened at this size
+        }
         backend.requestDesktopSize(size[0], size[1]);
     }
 
@@ -98,6 +101,10 @@ public final class WindowFollower {
      * directions for a small one, so all of it fits at two thirds. Even, since
      * H.264 pictures are.
      */
+    public static int[] wantedSize(Activity activity) {
+        return withRoom(deviceSize(activity));
+    }
+
     static int[] withRoom(int[] window) {
         if (window == null || window[0] >= SMALL_WINDOW) {
             return window;

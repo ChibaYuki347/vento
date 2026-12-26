@@ -34,14 +34,17 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import net.pgaskin.remotedesktop.backend.Backend;
+import net.pgaskin.remotedesktop.backend.BackendOption;
 import net.pgaskin.remotedesktop.backend.Backends;
 import net.pgaskin.remotedesktop.backend.ConnectionFact;
 import net.pgaskin.remotedesktop.control.input.Keysym;
 import net.pgaskin.remotedesktop.control.input.PhysicalKeyboard;
 import net.pgaskin.remotedesktop.control.input.TapRegions;
 import net.pgaskin.remotedesktop.session.SessionView;
+import net.pgaskin.remotedesktop.session.WindowFollower;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -556,7 +559,7 @@ public final class SessionActivity extends Activity
         // options extra. The application context, because the backend outlives
         // this activity.
         final Map<String, String> options = connection != null
-                ? Options.forConnection(this, connection) : optionsFromIntent();
+                ? atWindowSize(Options.forConnection(this, connection)) : optionsFromIntent();
         final Backend backend = Backends.create(getApplicationContext(), backendId(), address,
                 connection != null ? connection.userName() : getIntent().getStringExtra("user"),
                 connection != null ? connection.password()
@@ -899,6 +902,28 @@ public final class SessionActivity extends Activity
     }
 
     private AlertDialog machines;
+
+    /**
+     * A connection that follows the window opens at its size, where the backend
+     * can ask for one. Windows ends a connection now and then when a resize
+     * reaches it while it is encoding the first pictures (RDP_GFX event 226),
+     * which is when the follower would send one.
+     */
+    private Map<String, String> atWindowSize(Map<String, String> options) {
+        final int[] size = AppOptions.followWindow(connection.options())
+                ? WindowFollower.wantedSize(this) : null;
+        if (size == null) {
+            return options;
+        }
+        for (BackendOption o : Backends.options(connection.backendId())) {
+            if ("DesktopSize".equals(o.key())) {
+                final Map<String, String> out = new LinkedHashMap<>(options);
+                out.put(o.key(), size[0] + "x" + size[1]);
+                return out;
+            }
+        }
+        return options;
+    }
 
     // ---- saved views -------------------------------------------------------
 
