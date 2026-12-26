@@ -168,6 +168,58 @@ public class ToolbarTest {
         assertEquals(1, h.toolbarTaps.size());
     }
 
+    // ---- the fold ----------------------------------------------------------
+
+    /** The grip stays under the finger, and the buttons go and come back. */
+    @Test
+    public void aTapOnTheGripFoldsTheColumnToItAndBack() {
+        final Harness h = bar();
+        final Toolbar.Bounds g = h.toolbar.grip();
+        final float top = h.toolbar.top();
+        final float[] p = button(h, 0);
+        h.down(0, g.centreX(), g.centreY()).up(0);
+        assertEquals(List.of("toolbar folded true"), h.toolbarTaps);
+        assertEquals(List.of(), h.toolbar.items());
+        assertEquals(g, h.toolbar.grip());
+        assertEquals(g.top(), h.toolbar.top(), 0.01f);
+
+        // Where the buttons were is the desktop's again.
+        h.down(0, p[0], p[1]).up(0);
+        assertEquals(1, h.toolbarTaps.size());
+        assertFalse(h.mouse.isEmpty());
+
+        h.down(0, g.centreX(), g.centreY()).up(0);
+        assertEquals(4, h.toolbar.items().size());
+        assertEquals(top, h.toolbar.top(), 0.01f);
+    }
+
+    /** A finger is never quite still, and a twitch must not move it either. */
+    @Test
+    public void aTwitchOnTheGripStillFolds() {
+        final Harness h = bar();
+        final Toolbar.Bounds g = h.toolbar.grip();
+        h.down(0, g.centreX(), g.centreY());
+        h.move(0, g.centreX(), g.centreY() + h.cfg.toolbarDragSlopPx - 1);
+        h.up(0, g.centreX(), g.centreY() + h.cfg.toolbarDragSlopPx - 1);
+        assertTrue(h.toolbar.folded());
+        assertEquals(g.top(), h.toolbar.grip().top(), 0.01f);
+    }
+
+    /** ... while a drag of it, folded or not, only moves it. */
+    @Test
+    public void aDragOfTheGripDoesNotFold() {
+        final Harness h = bar();
+        h.toolbar.setFolded(true);
+        final Toolbar.Bounds g = h.toolbar.grip();
+        h.down(0, g.centreX(), g.centreY());
+        h.move(0, g.centreX(), g.centreY() + 100);
+        h.move(0, g.centreX(), g.centreY() + 60);
+        h.up(0, g.centreX(), g.centreY() + 60);
+        assertTrue(h.toolbar.folded());
+        assertEquals(g.top() + 60, h.toolbar.top(), 1.0f);
+        assertTrue(h.toolbarTaps.get(0).startsWith("toolbar moved"));
+    }
+
     @Test
     public void theColumnClampsAtBothEndsOfItsBand() {
         final Harness h = bar();

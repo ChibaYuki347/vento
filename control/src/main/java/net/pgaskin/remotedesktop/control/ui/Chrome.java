@@ -380,7 +380,7 @@ public final class Chrome {
      */
     public boolean drawToolbar(Canvas c, Toolbar toolbar, int viewWidth, int viewHeight,
                                float cursorX, float cursorY) {
-        if (!toolbar.visible() || toolbar.items().isEmpty()) {
+        if (!toolbar.visible() || toolbar.grip() == null) {
             return false;
         }
         final float fade = toolbar.touched() ? 1f
@@ -440,7 +440,9 @@ public final class Chrome {
                 drawIcon(c, glyph, g.centreX() - icon / 2, g.centreY() - icon / 2, icon,
                         // Dimmer than the buttons: it is a handle rather than
                         // one of the four things this widget is for.
-                        alpha(toolbar.dragging() ? 0xb3ffffff : 0x40ffffff, fade));
+                        // Folded, it is all there is to find.
+                        alpha(toolbar.dragging() ? 0xb3ffffff
+                                : toolbar.folded() ? 0x80ffffff : 0x40ffffff, fade));
             }
         }
         return animating;

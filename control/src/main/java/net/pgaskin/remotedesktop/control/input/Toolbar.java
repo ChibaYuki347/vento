@@ -25,7 +25,8 @@ import java.util.Set;
  * pointer can reach the pixels behind it, which is the floating info bar's
  * bargain and the reason a drawer is expected to fade it as the pointer nears.
  * What that costs is the left edge's bump scroll wherever the column has been
- * dragged to, which is the second reason it moves.
+ * dragged to, which is the second reason it moves, and what is under it cannot
+ * be touched, which is why a tap on the grip folds the rest away.
  */
 public final class Toolbar implements TouchRouter.Claim {
 
@@ -49,6 +50,10 @@ public final class Toolbar implements TouchRouter.Claim {
          * what a host does with it is write it down.
          */
         default void toolbarMoved(float fraction) {
+        }
+
+        /** The grip was tapped, which folds the column down to it or back. */
+        default void toolbarFolded(boolean folded) {
         }
     }
 
@@ -86,6 +91,7 @@ public final class Toolbar implements TouchRouter.Claim {
     private int viewW, viewH;
     private float insetLeft, insetTop, insetBottom;
     private boolean visible;
+    private boolean folded;
 
     /** Where the column sits in the band it may occupy, 0 at the top. */
     private float fraction = 0.35f;
@@ -95,7 +101,8 @@ public final class Toolbar implements TouchRouter.Claim {
     private int activeId = NONE;
     private Item activeItem;
     private boolean dragging;
-    private float pressY, pressTop;
+    private float pressY, pressTop, pressFraction;
+    private boolean travelled;  // past the slop, so not a tap on the grip
     private long spare;         // extra fingers: claimed so they cannot reach the pad, then ignored
 
     public Toolbar(Config cfg) {
@@ -201,6 +208,21 @@ public final class Toolbar implements TouchRouter.Claim {
         changed();
     }
 
+    public boolean folded() {
+        return folded;
+    }
+
+    /** Leave only the grip, where it is, or bring the buttons back above it. */
+    public void setFolded(boolean f) {
+        if (folded == f) {
+            return;
+        }
+        folded = f;
+        release();
+        layout();
+        changed();
+    }
+
     // ---- what the view draws ----------------------------------------------
 
     public List<Bounds> items() {
@@ -234,15 +256,24 @@ public final class Toolbar implements TouchRouter.Claim {
         return insetLeft + cfg.toolbarButtonPx;
     }
 
+    /** The top of what is there to touch: the grip's, when folded. */
     public float top() {
-        return insetTop + fraction * band();
+        return folded ? bottom() - cfg.toolbarGripPx : columnTop();
     }
 
     public float bottom() {
-        return top() + height();
+        return columnTop() + height();
     }
 
-    /** The whole column, buttons and grip. Zero while there is nothing in it. */
+    private float columnTop() {
+        return insetTop + fraction * band();
+    }
+
+    /**
+     * The whole column, buttons and grip. Zero while there is nothing in it. The
+     * same when folded, which keeps room above the grip for the buttons to come
+     * back to without it moving.
+     */
     public float height() {
         return defs.isEmpty() ? 0 : defs.size() * cfg.toolbarButtonPx + cfg.toolbarGripPx;
     }
@@ -262,9 +293,11 @@ public final class Toolbar implements TouchRouter.Claim {
         }
         final float l = left(), r = right();
         float y = top();
-        for (Item d : defs) {
-            items.add(new Bounds(d, l, y, r, y + cfg.toolbarButtonPx));
-            y += cfg.toolbarButtonPx;
+        if (!folded) {
+            for (Item d : defs) {
+                items.add(new Bounds(d, l, y, r, y + cfg.toolbarButtonPx));
+                y += cfg.toolbarButtonPx;
+            }
         }
         grip = new Bounds(null, l, y, r, y + cfg.toolbarGripPx);
     }
@@ -291,7 +324,9 @@ public final class Toolbar implements TouchRouter.Claim {
         // else it could be doing.
         dragging = activeItem == null;
         pressY = y;
-        pressTop = top();
+        pressTop = columnTop();
+        pressFraction = fraction;
+        travelled = false;
         changed();
         return true;
     }
@@ -301,7 +336,8 @@ public final class Toolbar implements TouchRouter.Claim {
         if (id != activeId) {
             return;
         }
-        if (!dragging && Math.abs(y - pressY) > cfg.toolbarDragSlopPx) {
+        if (Math.abs(y - pressY) > cfg.toolbarDragSlopPx) {
+            travelled = true;
             dragging = true;
             activeItem = null;  // it is a drag now, and the button does not fire
         }
@@ -329,7 +365,13 @@ public final class Toolbar implements TouchRouter.Claim {
         activeItem = null;
         dragging = false;
 
-        if (wasDragging) {
+        if (wasDragging && !travelled) {
+            fraction = pressFraction;   // a tap on the grip, not a small drag
+            setFolded(!folded);
+            if (listener != null) {
+                listener.toolbarFolded(folded);
+            }
+        } else if (wasDragging) {
             if (listener != null) {
                 listener.toolbarMoved(fraction);
             }

@@ -295,6 +295,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         toolbar = new Toolbar(cfg);
         toolbar.setItems(Toolbar.standard());
         toolbar.setPosition(AppSettings.toolbarPosition(ctx));
+        toolbar.setFolded(AppSettings.toolbarFolded(ctx));
         router.addClaim(toolbar);
         // A third button source, for the same reason the overlay has its own: a
         // mouse holding LEFT while a finger taps the touchpad must not have its
@@ -1264,6 +1265,11 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
     @Override
     public void toolbarMoved(float fraction) {
         AppSettings.setToolbarPosition(getContext(), fraction);
+    }
+
+    @Override
+    public void toolbarFolded(boolean folded) {
+        AppSettings.setToolbarFolded(getContext(), folded);
     }
 
     /**

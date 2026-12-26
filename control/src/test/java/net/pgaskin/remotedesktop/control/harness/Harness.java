@@ -274,6 +274,11 @@ public final class Harness implements ZoomSink, CursorController.PointerSink, Mo
             public void toolbarMoved(float fraction) {
                 record(toolbarTaps, fmt("toolbar moved %.3f", fraction));
             }
+
+            @Override
+            public void toolbarFolded(boolean folded) {
+                record(toolbarTaps, "toolbar folded " + folded);
+            }
         });
         toolbar.setViewSize(viewW, viewH);
         toolbar.setVisible(true);

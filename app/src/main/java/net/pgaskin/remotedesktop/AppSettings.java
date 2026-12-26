@@ -31,6 +31,7 @@ public final class AppSettings {
     public static final String KEY_MAC_KEYS = "macKeys";           // Option and CMD on it
     public static final String KEY_CONTROLS = "controls";          // which controls the session has
     public static final String KEY_TOOLBAR_POS = "toolbarPos";     // ... and where that one sits, %
+    public static final String KEY_TOOLBAR_FOLDED = "toolbarFolded"; // ... to its grip
     public static final String KEY_CLIPBOARD_OUT = "clipboardOut";
     public static final String KEY_CLIPBOARD_IN = "clipboardIn";
     public static final String KEY_UNLOCK_PASSWORDS = "unlockPasswords"; // a fingerprint first
@@ -67,6 +68,7 @@ public final class AppSettings {
         m.put(KEY_MAC_KEYS, true);
         m.put(KEY_CONTROLS, CONTROLS_REGIONS);
         m.put(KEY_TOOLBAR_POS, "35");
+        m.put(KEY_TOOLBAR_FOLDED, false);
         m.put(KEY_CLIPBOARD_OUT, true);
         m.put(KEY_CLIPBOARD_IN, true);
         m.put(KEY_UNLOCK_PASSWORDS, true);
@@ -289,6 +291,15 @@ public final class AppSettings {
         } catch (NumberFormatException e) {
             return 0.35f;
         }
+    }
+
+    /** Whether the toolbar was left folded, by a tap on its grip. */
+    public static boolean toolbarFolded(Context ctx) {
+        return get(ctx, KEY_TOOLBAR_FOLDED);
+    }
+
+    public static void setToolbarFolded(Context ctx, boolean folded) {
+        prefs(ctx).edit().putBoolean(KEY_TOOLBAR_FOLDED, folded).apply();
     }
 
     public static void setToolbarPosition(Context ctx, float fraction) {
