@@ -110,6 +110,9 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
          */
         void confirmPaste(int characters, String heldModifiers, Runnable proceed);
 
+        /** The password key was pressed: {@link SessionView#typePassword} once allowed. */
+        void passwordRequested();
+
         /** The paste key was pressed with an empty clipboard. */
         void nothingToPaste();
 
@@ -275,7 +278,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         // overlay-held drag cannot release what the overlay is holding.
         overlay = new MouseOverlay(cfg, cursor.newButtonSource(), scheduler);
         router.addClaim(overlay);
-        keyboard = new ExtensionKeyboard(cfg, this, scheduler, keyList(ctx));
+        keyboard = new ExtensionKeyboard(cfg, this, scheduler, keyList(ctx, false));
         router.addClaim(keyboard);
         // The three helpers the callbacks below delegate to, built before the
         // overlay and keyboard listeners are set: measuring the row counts as a
@@ -356,15 +359,19 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
      * about platforms: the labels are that package's, but what they mean on the
      * far end is the app's concern.
      */
-    private static List<ExtensionKeyboard.Key> keyList(Context ctx) {
+    private static List<ExtensionKeyboard.Key> keyList(Context ctx, boolean password) {
         final List<ExtensionKeyboard.Key> keys = new ArrayList<>(AppSettings.twoLineKeys(ctx)
                 ? ExtensionKeyboard.twoLineKeys()
                 : ExtensionKeyboard.standardKeys());
         // Beside Enter, so that it is on screen without scrolling the row.
         for (int i = 0; i < keys.size(); i++) {
             if (keys.get(i).keysym() == Keysym.RETURN) {
-                keys.add(i, ExtensionKeyboard.Key.action("あ/A", null, ACTION_LANGUAGE,
-                        keys.get(i).group()));
+                final int group = keys.get(i).group();
+                keys.add(i, ExtensionKeyboard.Key.action("あ/A", null, ACTION_LANGUAGE, group));
+                if (password) {
+                    keys.add(i, ExtensionKeyboard.Key.action("Password", null,
+                            ACTION_PASSWORD, group));
+                }
                 break;
             }
         }
@@ -383,7 +390,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
      * would drop a chord the user had armed.
      */
     public void applyKeyList() {
-        final List<ExtensionKeyboard.Key> want = keyList(getContext());
+        final List<ExtensionKeyboard.Key> want = keyList(getContext(), passwordKey);
         if (want.equals(keyboard.allKeys())) {
             return;
         }
@@ -1062,6 +1069,25 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         });
     }
 
+    private static final String ACTION_PASSWORD = "password";
+
+    /** Whether the row has a key for the connection's saved password. */
+    private boolean passwordKey;
+
+    public void setPasswordKey(boolean show) {
+        passwordKey = show;
+        applyKeyList();
+    }
+
+    /**
+     * Type a password at the far end, for its lock screen: signing in to a Mac
+     * over VNC does not unlock it. Without Enter, so that it can be seen to
+     * have gone into the right field first.
+     */
+    public void typePassword(String password) {
+        paste.paste(password, PasteTyper.lockedModifiers(keyboard));
+    }
+
     private static final String ACTION_LANGUAGE = "language";
 
     private int[] languageKeys = {};
@@ -1090,6 +1116,10 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
     public void keyAction(String name) {
         if (ACTION_LANGUAGE.equals(name)) {
             switchLanguage();
+            return;
+        }
+        if (ACTION_PASSWORD.equals(name)) {
+            host.passwordRequested();
             return;
         }
         if (!ExtensionKeyboard.ACTION_PASTE.equals(name)) {

@@ -276,6 +276,7 @@ public final class SessionActivity extends Activity
         }
         view.setEdgeScrollScale(mac ? 1 : 5);
         view.setMachineButton("glkvm".equals(backendId()));
+        view.post(this::updatePasswordKey); // once it has a size to lay the row out in
         // The setting, or --ez hud true for a session started from the command
         // line.
         view.setHudVisible(hudWanted());
@@ -1134,5 +1135,29 @@ public final class SessionActivity extends Activity
         Connections.save(this, connection);
         pendingUser = null;
         pendingPassword = null;
+        updatePasswordKey();
+    }
+
+    // ---- the password key --------------------------------------------------
+
+    /** Not for a KVM, whose password is its own and not its computers'. */
+    private void updatePasswordKey() {
+        view.setPasswordKey(connection != null && !"glkvm".equals(backendId())
+                && !connection.password().isEmpty());
+    }
+
+    /**
+     * Always unlocks first, whatever the setting for connecting: the password
+     * goes wherever the far end's cursor is, so a stray tap must not type it.
+     */
+    @Override
+    public void passwordRequested() {
+        unlocking = Unlock.ask(this, getString(R.string.unlock_type_title),
+                getString(R.string.unlock_type_message), () -> {
+                    // Once this window is back, if the lock screen covered it:
+                    // leaving the screen cancels anything being typed.
+                    unlock = () -> view.typePassword(connection.password());
+                    showUnlock();
+                }, null);
     }
 }

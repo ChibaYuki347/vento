@@ -124,29 +124,34 @@ final class PromptDialogs implements Prompt.Handler {
         final EditText pass = field(form, R.string.prompt_password,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD,
                 prompt.needsPassword);
-        if (prompt.needsPassword) {
-            // For a password copied from a manager: the long-press menu is
-            // easy to miss, and Sym+V is not to be guessed.
-            final View paste = activity.getLayoutInflater()
-                    .inflate(R.layout.item_paste, form, false);
-            paste.setOnClickListener(v -> ((PlainEditText) pass).paste());
-            form.addView(paste);
-        }
-        if (prompt.catchphrase != null && !prompt.catchphrase.isEmpty()) {
-            final TextView id = new TextView(activity);
-            id.setText(activity.getString(R.string.prompt_catchphrase, prompt.catchphrase));
-            form.addView(id);
-        }
         // Only for a saved connection, the only place to store it. Ours rather
         // than the RealVNC core's credential store, which offers to save after
         // a *failed* attempt as well as a successful one.
         final MaterialCheckBox remember = Dialogs.checkBox(activity,
                 R.string.prompt_remember_password);
-        if (mayRemember && prompt.needsPassword) {
-            // Only as wide as its text: a touch meant for the paste button
-            // above must not be one that saves a password.
-            form.addView(remember, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (prompt.needsPassword) {
+            // One row for both: below two fields, a row each is more than a
+            // short screen shows, and a box out of sight is not looked for. At
+            // opposite ends, so that a touch meant for one is not the other.
+            final LinearLayout row = new LinearLayout(activity);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            if (mayRemember) {
+                row.addView(remember, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            row.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1));
+            // For a password copied from a manager: the long-press menu is
+            // easy to miss, and Sym+V is not to be guessed.
+            final View paste = activity.getLayoutInflater()
+                    .inflate(R.layout.item_paste, row, false);
+            paste.setOnClickListener(v -> ((PlainEditText) pass).paste());
+            row.addView(paste);
+            form.addView(row);
+        }
+        if (prompt.catchphrase != null && !prompt.catchphrase.isEmpty()) {
+            final TextView id = new TextView(activity);
+            id.setText(activity.getString(R.string.prompt_catchphrase, prompt.catchphrase));
+            form.addView(id);
         }
 
         // Scrolls within the part of a short screen the keyboard leaves, with
