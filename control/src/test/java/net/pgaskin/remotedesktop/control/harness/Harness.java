@@ -505,6 +505,12 @@ public final class Harness implements ZoomSink, CursorController.PointerSink, Mo
     }
 
     @Override
+    public boolean mouseTo(float x, float y) {
+        record(mouse, fmt("to %.0f,%.0f", x, y));
+        return cursor.mouseTo(x, y);
+    }
+
+    @Override
     public void mouseDown(int mask) {
         record(mouse, "down " + Button.maskName(mask));
         cursor.mouseDown(mask);

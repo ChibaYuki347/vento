@@ -1060,7 +1060,7 @@ public final class SessionActivity extends Activity
             return;
         }
         view.applyControls();
-        view.setRegionHints(AppSettings.regionsShown(this) ? Map.of(
+        view.setRegionHints(AppSettings.regionsShown(this) && !view.edgesClick() ? Map.of(
                 TapRegions.DISCONNECT, getString(R.string.hints_region_disconnect),
                 TapRegions.INFORMATION, getString(R.string.hints_region_information),
                 TapRegions.KEYBOARD, getString(R.string.hints_region_keyboard),

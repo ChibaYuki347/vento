@@ -78,6 +78,9 @@ public final class InputSettings {
     }
 
     private static final List<Tunable> TUNABLES = List.of(
+            bool("touchToPoint", "Tap where you touch",
+                    "Tapping the screen clicks what is under your finger, not where the cursor is.",
+                    c -> c.touchToPoint, (c, v) -> c.touchToPoint = v),
             bool("accelEnabled", "Pointer acceleration",
                     "Scale cursor movement by the speed of the gesture.",
                     c -> c.accelEnabled, (c, v) -> c.accelEnabled = v),
@@ -160,7 +163,9 @@ public final class InputSettings {
 
     /** What the stack runs on before any override. */
     public static Config defaults(float density) {
-        return Config.improved(density);
+        final Config c = Config.improved(density);
+        c.touchToPoint = true;
+        return c;
     }
 
     /** The defaults with the stored overrides applied, as a session uses them. */

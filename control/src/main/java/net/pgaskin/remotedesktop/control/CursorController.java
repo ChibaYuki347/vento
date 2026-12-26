@@ -69,6 +69,12 @@ public final class CursorController implements MouseSink {
 
     private boolean relative; // the far end owns the cursor, so x and y mean nothing
 
+    // How far from the middle of the content the pointer is kept, in screen px.
+    // Zero until something puts it elsewhere (mouseTo), and eased back to zero
+    // as it is moved, so the picture never jumps to catch up with it.
+    private float offX, offY;
+    private static final float OFF_EASE = 0.5f; // px back per px moved
+
     // Motion owed to the far end, in desktop pixels, not yet whole. The wire
     // carries integers, and a slow drag is a stream of deltas each smaller than
     // one, so rounding every event on its own would send nothing at all.
@@ -160,6 +166,7 @@ public final class CursorController implements MouseSink {
     }
 
     public void setPosition(float dx, float dy) {
+        offX = offY = 0;
         x = Viewport.clamp(dx, 0, viewport.desktopWidth() - 1);
         y = Viewport.clamp(dy, 0, viewport.desktopHeight() - 1);
         viewport.centreOn(x, y);
@@ -200,6 +207,18 @@ public final class CursorController implements MouseSink {
             changed();
             return;
         }
+        if (offX != 0 || offY != 0) {
+            // It was put where it is, so neither it nor the picture moves,
+            // short of leaving it under whatever has just appeared.
+            viewport.setInsets(left, top, right, bottom);
+            final float halfW = viewport.contentWidth() * 0.45f;
+            final float halfH = viewport.contentHeight() * 0.45f;
+            offX = Viewport.clamp(screenX() - viewport.centreScreenX(), -halfW, halfW);
+            offY = Viewport.clamp(screenY() - viewport.centreScreenY(), -halfH, halfH);
+            follow(Math.max(viewport.getScale(), viewport.minScale()));
+            changed();
+            return;
+        }
         final boolean centredX = Math.abs(screenX() - viewport.centreScreenX()) <= 0.5f;
         final boolean centredY = Math.abs(screenY() - viewport.centreScreenY()) <= 0.5f;
         viewport.setInsets(left, top, right, bottom);
@@ -227,6 +246,7 @@ public final class CursorController implements MouseSink {
 
     /** CursorDriver.b: put the cursor back at the middle of the viewport. */
     public void centreCursor(boolean send) {
+        offX = offY = 0;
         x = Viewport.clamp(viewport.toDesktopX(viewport.centreScreenX()),
                 0, viewport.desktopWidth() - 1);
         y = Viewport.clamp(viewport.toDesktopY(viewport.centreScreenY()),
@@ -256,8 +276,36 @@ public final class CursorController implements MouseSink {
         x = Viewport.clamp(x + dx / s, 0, viewport.desktopWidth() - 1);
         y = Viewport.clamp(y + dy / s, 0, viewport.desktopHeight() - 1);
         post();
-        viewport.centreOn(x, y);
+        if ((offX != 0 || offY != 0) && buttons == 0) {
+            final float off = (float) Math.hypot(offX, offY);
+            final float keep = Math.max(0, 1 - OFF_EASE * (float) Math.hypot(dx, dy) / off);
+            offX *= keep;
+            offY *= keep;
+        }
+        follow(viewport.getScale());
         changed();
+    }
+
+    private void follow(float s) {
+        viewport.centreOn(x - offX / s, y - offY / s, s);
+    }
+
+    @Override
+    public boolean mouseTo(float screenX, float screenY) {
+        if (relative) {
+            return false;
+        }
+        x = Viewport.clamp(viewport.toDesktopX(screenX), 0, viewport.desktopWidth() - 1);
+        y = Viewport.clamp(viewport.toDesktopY(screenY), 0, viewport.desktopHeight() - 1);
+        offX = screenX() - viewport.centreScreenX();
+        offY = screenY() - viewport.centreScreenY();
+        if (buttons == 0) {
+            flush(); // there before the press, not with it
+        } else {
+            post();
+        }
+        changed();
+        return true;
     }
 
     @Override

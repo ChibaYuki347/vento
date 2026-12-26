@@ -14,6 +14,15 @@ public interface MouseSink {
     void mouseMove(float dx, float dy);
 
     /**
+     * Put the pointer under a point of the screen, without moving the picture.
+     *
+     * @return false if it cannot be put anywhere, as when the far end owns it
+     */
+    default boolean mouseTo(float screenX, float screenY) {
+        return false;
+    }
+
+    /**
      * Press the buttons in {@code mask} (see {@link Button}).
      *
      * <p>A <em>mask</em>, not a {@link Button}, because the gesture layer is not

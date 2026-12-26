@@ -42,6 +42,13 @@ public final class Config {
     public long clickHoldMs = 250;
     public float flickMinDistPx = 2.0f; // between the last two positions, to glide at all
 
+    /**
+     * A tap on the screen clicks what is under the finger, and a drag with a
+     * button held follows it, rather than both happening wherever the pointer
+     * is. A finger that only moves still pushes the pointer along.
+     */
+    public boolean touchToPoint = false;
+
     // ---- bump scroll (edge auto-repeat during a tap-then-drag) -------------
 
     public boolean bumpScrollEnabled = true;
@@ -344,6 +351,7 @@ public final class Config {
         tapMaxDurationMs = o.tapMaxDurationMs;
         clickHoldMs = o.clickHoldMs;
         flickMinDistPx = o.flickMinDistPx;
+        touchToPoint = o.touchToPoint;
         bumpScrollEnabled = o.bumpScrollEnabled;
         bumpBorderPx = o.bumpBorderPx;
         bumpDeltaPx = o.bumpDeltaPx;

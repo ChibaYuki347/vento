@@ -91,6 +91,10 @@ public final class GestureRecognizer implements TouchRouter.Listener {
     private boolean longPressPending;
     private final Runnable longPressTask = this::grab;
 
+    // --- clicking what is touched: see Config.touchToPoint -------------------
+    private boolean pointing;            // this drag keeps the pointer under the finger
+    private float tapX, tapY;            // where the last click was put
+
     // --- tap regions (ours; the original has a floating toolbar instead) ----
     private TapRegions regions;
     private RegionSink regionSink;
@@ -186,6 +190,15 @@ public final class GestureRecognizer implements TouchRouter.Listener {
         if (longPressed != null) {
             longPressed.run();
         }
+    }
+
+    /**
+     * Whether a touch is a place on the desktop. Only the screen's are, and
+     * only it has a view size. Not while the overlay holds a button: a tap then
+     * would drag whatever it is holding.
+     */
+    private boolean points() {
+        return cfg.touchToPoint && viewW > 0 && !externalHold && !relative;
     }
 
     private void cancelLongPress() {
@@ -324,10 +337,16 @@ public final class GestureRecognizer implements TouchRouter.Listener {
             // First finger of a new gesture. If a click release is still
             // pending, cancel it: the button stays held, which is what turns
             // tap+drag into a button drag and tap+tap into a double click.
-            final boolean resumed = pendingRelease != null;
+            boolean resumed = pendingRelease != null;
             if (resumed) {
                 handler.removeCallbacks(pendingRelease);
                 pendingRelease = null;
+                if (points() && dist(tapX, tapY, x, y) > 2 * cfg.moveThresholdPx) {
+                    // Somewhere else, so another click and not a double one.
+                    sink.mouseUp(heldButton.mask());
+                    heldButton = null;
+                    resumed = false;
+                }
             }
             // Armed while a button is held, whoever is holding it: a button held
             // by the mouse overlay is a drag too, and the original knows only
@@ -368,6 +387,13 @@ public final class GestureRecognizer implements TouchRouter.Listener {
                 slotMoved[s] = hasMoved(s, t);
                 if (slotMoved[s]) {
                     cancelLongPress();
+                    if (points() && maxDown == 1) {
+                        if (heldButton != null) {
+                            pointing = true;
+                        } else if (grabbed) {
+                            pointing = sink.mouseTo(startX[s], startY[s]);
+                        }
+                    }
                     if (grabbed && maxDown == 1 && heldButton == null) {
                         sink.mouseDown(Button.LEFT.mask());
                         heldButton = Button.LEFT;
@@ -386,6 +412,9 @@ public final class GestureRecognizer implements TouchRouter.Listener {
                 return; // the moving finger isn't one of the tracked slots
             }
             updateBumpScroll(x, y);
+            if (pointing && sink.mouseTo(x, y)) {
+                return;
+            }
             final float dx = x - prevX;
             final float dy = y - prevY;
             if (relative && cfg.rawMotionWhenRelative) {
@@ -523,6 +552,9 @@ public final class GestureRecognizer implements TouchRouter.Listener {
                 setMode(Mode.ZOOM);
             } else if (ratio < cfg.scrollRatio) {
                 setMode(Mode.SCROLL);
+                if (points() && heldButton == null) {
+                    sink.mouseTo(midX, midY); // the wheel turns what the pointer is over
+                }
             }
         }
         if (mode == Mode.ZOOM) {
@@ -618,7 +650,8 @@ public final class GestureRecognizer implements TouchRouter.Listener {
         stopBumpScroll();
         accel.gestureEnded();
 
-        if (heldButton != null) {
+        final boolean again = heldButton != null; // the second tap of a double click
+        if (again) {
             sink.mouseUp(heldButton.mask());
             heldButton = null;
         }
@@ -627,7 +660,7 @@ public final class GestureRecognizer implements TouchRouter.Listener {
             // It was a drag: no click, but maybe a flick. Not where the motion
             // went out raw: nothing sampled it, and the samples still in there
             // are an older gesture's.
-            if (!cancelled && !(relative && cfg.rawMotionWhenRelative) && flickCount >= 2
+            if (!cancelled && !pointing && !(relative && cfg.rawMotionWhenRelative) && flickCount >= 2
                     && dist(flickX[0], flickY[0], flickX[1], flickY[1]) > cfg.flickMinDistPx) {
                 inertia.flick();
             }
@@ -639,6 +672,13 @@ public final class GestureRecognizer implements TouchRouter.Listener {
                 default -> null; // 4+ fingers: nothing
             };
             if (button != null) {
+                if (points() && !again) {
+                    // Between the fingers, when there are two to straddle it.
+                    final boolean one = maxDown == 1;
+                    tapX = one ? startX[0] : (startX[0] + startX[1]) / 2.0f;
+                    tapY = one ? startY[0] : (startY[0] + startY[1]) / 2.0f;
+                    sink.mouseTo(tapX, tapY);
+                }
                 press(button);
             }
         }
@@ -687,6 +727,7 @@ public final class GestureRecognizer implements TouchRouter.Listener {
     private void reset() {
         cancelLongPress();
         grabbed = false;
+        pointing = false;
         down = 0;
         maxDown = 0;
         slotId[0] = slotId[1] = -1;

@@ -701,6 +701,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
             cursor.setPosition(w / 2, h / 2);
         } else {
             viewport.centreOn(cursor.x(), cursor.y(), viewport.snapScale(viewport.getScale()));
+            cursor.setPosition(cursor.x(), cursor.y());
         }
         baseScale = viewport.getScale();
         invalidate();
@@ -1164,8 +1165,18 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
 
     // ---- RegionSink --------------------------------------------------------
 
+    /** Whether a tap along the edges is a click there rather than a region's. */
+    public boolean edgesClick() {
+        return cfg.touchToPoint && toolbar.visible();
+    }
+
     @Override
     public boolean regionTapped(TapRegions.Region region, float x, float y) {
+        if (edgesClick()) {
+            // The desktop's own taskbar and menus are along the edges, and
+            // everything the regions do is on the toolbar.
+            return false;
+        }
         lastRegion = region.name();
         return controlAction(region.name());
     }

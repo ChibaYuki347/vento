@@ -63,6 +63,35 @@ public class CursorControllerTest {
     }
 
     @Test
+    public void aPointerPutSomewhereMovesOnWithoutThePictureJumping() {
+        final float ox = viewport.originX(), oy = viewport.originY();
+        assertTrue(cursor.mouseTo(200, 700));
+        assertEquals("the picture stays", ox, viewport.originX(), 1e-2);
+        assertEquals(oy, viewport.originY(), 1e-2);
+        assertEquals(200, cursor.screenX(), 1e-2);
+
+        cursor.mouseMove(4, 0);
+        assertTrue("no more than the move and the ease",
+                Math.abs(viewport.originX() - ox) <= 7 && Math.abs(viewport.originY() - oy) <= 7);
+
+        for (int i = 0; i < 100; i++) {
+            cursor.mouseMove(i % 2 == 0 ? 10 : -10, 0);
+        }
+        assertEquals("and it ends up in the middle again", VIEW_W / 2f, cursor.screenX(), 1e-2);
+        assertEquals(VIEW_H / 2f, cursor.screenY(), 1e-2);
+    }
+
+    @Test
+    public void aPointerPutSomewhereStaysWhenTheKeyboardAppears() {
+        cursor.mouseTo(200, 300);
+        final float ox = viewport.originX(), oy = viewport.originY(), x = cursor.x();
+        cursor.setInsets(0, 0, 0, 150);
+        assertEquals(ox, viewport.originX(), 1e-2);
+        assertEquals(oy, viewport.originY(), 1e-2);
+        assertEquals(x, cursor.x(), 1e-3);
+    }
+
+    @Test
     public void theCursorStaysAtTheViewportCentreWhileTheDesktopSlides() {
         final float ox = viewport.originX();
         cursor.mouseMove(100, 0);

@@ -412,6 +412,90 @@ public class GestureRecognizerTest {
                 Harness.count(h.mouse, "move ") > 0);
     }
 
+    // ---- clicking what is touched -----------------------------------------
+
+    private static Harness pointing() {
+        final Harness h = Harness.improved();
+        h.cfg.touchToPoint = true;
+        return h;
+    }
+
+    @Test
+    public void aTapClicksWhatIsUnderTheFinger() {
+        final Harness h = pointing();
+        final float wantX = h.viewport.toDesktopX(700), wantY = h.viewport.toDesktopY(400);
+        final float origin = h.viewport.originX();
+        h.down(0, 700, 400).up(0).advance(300);
+
+        assertEquals(asList("to 700,400", "down LEFT", "up LEFT"), h.mouse);
+        assertEquals(wantX, h.cursor.x(), 0.5);
+        assertEquals(wantY, h.cursor.y(), 0.5);
+        assertEquals("the picture stays", origin, h.viewport.originX(), 0.01);
+    }
+
+    @Test
+    public void aSecondTapNearbyIsADoubleClickInTheSamePlace() {
+        final Harness h = pointing();
+        h.down(0, 700, 400).up(0).advance(100);
+        h.down(0, 712, 408).up(0).advance(300);
+        assertEquals(asList("to 700,400", "down LEFT", "up LEFT", "down LEFT", "up LEFT"), h.mouse);
+    }
+
+    @Test
+    public void aQuickTapElsewhereIsAClickOfItsOwn() {
+        final Harness h = pointing();
+        h.down(0, 700, 400).up(0).advance(100);
+        h.down(0, 1500, 800).up(0).advance(300);
+        assertEquals(asList("to 700,400", "down LEFT", "up LEFT",
+                "to 1500,800", "down LEFT", "up LEFT"), h.mouse);
+    }
+
+    @Test
+    public void aTwoFingerTapRightClicksBetweenThem() {
+        final Harness h = pointing();
+        h.down(0, 600, 500).down(1, 800, 520).up(1).up(0).advance(300);
+        assertEquals(asList("to 700,510", "down RIGHT", "up RIGHT"), h.mouse);
+    }
+
+    @Test
+    public void aLongPressSelectsFromTheFingerToTheFinger() {
+        final Harness h = pointing();
+        h.gestures.setLongPress(400, null);
+        final float endX = h.viewport.toDesktopX(900), endY = h.viewport.toDesktopY(500);
+        h.down(0, 600, 500).advance(450);
+        for (int i = 1; i <= 6; i++) {
+            h.move(0, 600 + 50 * i, 500);
+        }
+        assertEquals("to 600,500", h.mouse.get(0));
+        assertEquals("down LEFT", h.mouse.get(1));
+        assertEquals(endX, h.cursor.x(), 0.5);
+        assertEquals(endY, h.cursor.y(), 0.5);
+        h.up(0).advance(500);
+        assertEquals(asList("down LEFT", "up LEFT"), h.buttonEvents());
+        assertEquals("nothing glides on after it", endX, h.cursor.x(), 0.5);
+    }
+
+    @Test
+    public void scrollingScrollsWhatIsUnderTheFingers() {
+        final Harness h = pointing();
+        h.down(0, 1000, 500).down(1, 1200, 500);
+        for (int i = 1; i <= 4; i++) {
+            h.move(0, 1000, 500 + 10 * i, 1, 1200, 500 + 10 * i);
+        }
+        h.up(1).up(0).advance(300);
+        assertEquals("to 1100,500", h.mouse.get(0));
+        assertEquals(1, Harness.count(h.mouse, "to "));
+        assertEquals(5, Harness.count(h.mouse, "down WHEEL_DOWN"));
+    }
+
+    @Test
+    public void aSwipeStillPushesThePointer() {
+        final Harness h = pointing();
+        h.drag(0, 500, 500, FAR, 0, 6).advance(500);
+        assertEquals(0, Harness.count(h.mouse, "to "));
+        assertTrue(Harness.count(h.mouse, "move ") >= 5);
+    }
+
     private static long cfg(Harness h) {
         return h.cfg.clickHoldMs;
     }
