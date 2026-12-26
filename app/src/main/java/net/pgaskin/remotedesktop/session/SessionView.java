@@ -94,6 +94,9 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         /** The toolbar's button for the saved parts of the desktop. */
         void viewsRequested();
 
+        /** The toolbar's microphone: {@link SessionView#typeDictated} what is said. */
+        void dictationRequested();
+
         /**
          * The connection is established. The activity needs this for itself:
          * credentials entered at a prompt are only known to be correct now,
@@ -654,6 +657,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
      */
     public void suspendInput() {
         paste.cancel();
+        scheduler.removeCallbacks(pasteLent);
         final long now = SystemClock.uptimeMillis();
         router.cancel(now);
         gestures.cancelAll(now);
@@ -1138,6 +1142,36 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         paste.paste(password, PasteTyper.lockedModifiers(keyboard));
     }
 
+    /** How long the far end gets to take the clipboard before the paste. */
+    private static final long LENT_CLIPBOARD_MS = 400;
+
+    private boolean dictateByPasting;
+
+    /**
+     * Whether dictated text is pasted at the far end rather than typed. A Mac
+     * ignores a key for a character its keyboard layout does not have, which is
+     * all of Japanese, but takes any text on its clipboard.
+     */
+    public void setDictateByPasting(boolean paste) {
+        dictateByPasting = paste;
+    }
+
+    private final Runnable pasteLent = () -> chord(Keysym.SUPER_L, 'v');
+
+    /** Enter what was said, without Enter, so that it can be read first. */
+    public void typeDictated(String text) {
+        if (backend.viewOnly() || text == null || text.isEmpty()) {
+            return;
+        }
+        if (!dictateByPasting) {
+            paste.paste(text, PasteTyper.lockedModifiers(keyboard));
+            return;
+        }
+        clipboard.lend(text);
+        scheduler.removeCallbacks(pasteLent);
+        scheduler.postDelayed(pasteLent, LENT_CLIPBOARD_MS);
+    }
+
     private static final String ACTION_LANGUAGE = "language";
 
     private int[] languageKeys = {};
@@ -1147,13 +1181,17 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         languageKeys = keysyms;
     }
 
-    /** Presses {@link #setLanguageKeys} in order and lets go in reverse. */
     private void switchLanguage() {
+        chord(languageKeys);
+    }
+
+    /** Presses the keys in order and lets go in reverse. */
+    private void chord(int... keysyms) {
         final int id = KeySink.ID_EXTENSION_KEYBOARD + 0xfff0;
-        for (int i = 0; i < languageKeys.length; i++) {
-            keyDown(languageKeys[i], id + i);
+        for (int i = 0; i < keysyms.length; i++) {
+            keyDown(keysyms[i], id + i);
         }
-        for (int i = languageKeys.length - 1; i >= 0; i--) {
+        for (int i = keysyms.length - 1; i >= 0; i--) {
             keyUp(id + i);
         }
     }
@@ -1278,6 +1316,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
             case TapRegions.INFORMATION -> host.informationRequested();
             case TapRegions.MACHINES -> host.machinesRequested();
             case TapRegions.VIEWS -> host.viewsRequested();
+            case TapRegions.DICTATE -> host.dictationRequested();
             case TapRegions.MOUSE -> {
                 if (backend.viewOnly()) {
                     return false;
@@ -1368,6 +1407,14 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
 
     private boolean viewsButton;
 
+    /** Whether the toolbar has the microphone. */
+    public void setDictateButton(boolean shown) {
+        dictateButton = shown;
+        syncToolbarState();
+    }
+
+    private boolean dictateButton;
+
     /**
      * A view-only session gets a shorter toolbar rather than two disabled
      * buttons, since the keyboard and the mouse overlay are not available. The
@@ -1378,6 +1425,9 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         final List<Toolbar.Item> items = new ArrayList<>(backend.viewOnly()
                 ? Toolbar.standard().subList(0, 2)
                 : Toolbar.standard());
+        if (dictateButton && !backend.viewOnly()) {
+            items.add(2, new Toolbar.Item(TapRegions.DICTATE, "dictate"));
+        }
         if (viewsButton) {
             items.add(2, new Toolbar.Item(TapRegions.VIEWS, "views"));
         }

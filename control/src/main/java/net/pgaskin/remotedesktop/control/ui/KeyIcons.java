@@ -65,6 +65,7 @@ final class KeyIcons {
     static final String MOUSE = "mouse";
     static final String MACHINES = "machines";
     static final String VIEWS = "views";
+    static final String DICTATE = "dictate";
     static final String GRIP = "grip";
 
     private static final Map<String, Icon> CACHE = new HashMap<>();
@@ -106,6 +107,7 @@ final class KeyIcons {
             case MOUSE -> new Icon(mouse(), 0.09f);
             case MACHINES -> new Icon(machines(), 0.09f);
             case VIEWS -> new Icon(views(), 0.09f);
+            case DICTATE -> new Icon(microphone(), 0.09f);
             case GRIP -> new Icon(grip(), 0.09f);
             default -> null;
         };
@@ -179,6 +181,19 @@ final class KeyIcons {
             p.lineTo(x, y + down);
         }
         p.addRect(0.34f, 0.38f, 0.66f, 0.62f, Path.Direction.CW);
+        return p;
+    }
+
+    /** A microphone: the capsule, the cradle under it, and the stand. */
+    private static Path microphone() {
+        final Path p = new Path();
+        p.addRoundRect(0.35f, 0.06f, 0.65f, 0.60f, 0.15f, 0.15f, Path.Direction.CW);
+        p.moveTo(0.18f, 0.44f);
+        p.cubicTo(0.18f, 0.86f, 0.82f, 0.86f, 0.82f, 0.44f);
+        p.moveTo(0.50f, 0.76f);
+        p.lineTo(0.50f, 0.94f);
+        p.moveTo(0.32f, 0.94f);
+        p.lineTo(0.68f, 0.94f);
         return p;
     }
 

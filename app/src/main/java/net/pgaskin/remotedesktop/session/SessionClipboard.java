@@ -100,6 +100,16 @@ final class SessionClipboard implements ClipboardManager.OnPrimaryClipChangedLis
         return AppSettings.clipboardOut(ctx) ? forRemote : null;
     }
 
+    /**
+     * Main thread. Put {@code text} on the remote's clipboard only, for pasting
+     * it there: the phone's is left as it is, also when the remote sends the
+     * text back as its own.
+     */
+    void lend(String text) {
+        lastSeen = text;
+        sink.clipboardToRemote(text);
+    }
+
     /** Main thread. Set the local clipboard to text copied on the remote. */
     void fromRemote(String text) {
         if (cm == null || text == null || text.isEmpty() || text.equals(lastSeen)

@@ -12,12 +12,14 @@ import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.radiobutton.MaterialRadioButton;
 import com.google.android.material.textfield.TextInputLayout;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.speech.RecognizerIntent;
 import android.util.Log;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
@@ -285,6 +287,9 @@ public final class SessionActivity extends Activity
         view.setEdgeScrollScale(mac ? 1 : 5);
         view.setMachineButton("glkvm".equals(backendId()));
         view.setViewsButton(connection != null);
+        // Not for a KVM, which only has the keys of a US keyboard to type with.
+        view.setDictateButton(!"glkvm".equals(backendId()));
+        view.setDictateByPasting(mac);
         view.post(this::updatePasswordKey); // once it has a size to lay the row out in
         // The setting, or --ez hud true for a session started from the command
         // line.
@@ -640,6 +645,7 @@ public final class SessionActivity extends Activity
         if (session != null) {
             session.backend().focus(true);
         }
+        typeDictated(); // last: the focus sends the phone's clipboard, and this may borrow it
     }
 
     /** Whether this window is visible, for a session that starts after it is. */
@@ -923,6 +929,47 @@ public final class SessionActivity extends Activity
             }
         }
         return options;
+    }
+
+    // ---- dictation ---------------------------------------------------------
+
+    private static final int REQUEST_DICTATION = 2; // 1 is the notification permission's
+
+    /** What was said, until this window has the focus again, or null. */
+    private String dictated;
+
+    /** The phone's own speech input, which has the microphone, so this app needs no permission. */
+    @Override
+    public void dictationRequested() {
+        try {
+            startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM), REQUEST_DICTATION);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.dictate_none, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != REQUEST_DICTATION || result != RESULT_OK || data == null) {
+            return;
+        }
+        final List<String> said = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        dictated = said == null || said.isEmpty() ? null : said.get(0);
+        if (hasWindowFocus()) {
+            typeDictated();
+        }
+    }
+
+    private void typeDictated() {
+        final String text = dictated;
+        dictated = null;
+        if (text != null && view != null && session != null && !session.isClosed()
+                && session.backend().state() == Backend.State.CONNECTED) {
+            view.typeDictated(text);
+        }
     }
 
     // ---- saved views -------------------------------------------------------

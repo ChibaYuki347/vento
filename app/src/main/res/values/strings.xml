@@ -271,6 +271,7 @@
          for two or more. -->
     <string name="panel_connected_monitors" tools:ignore="PluralsCandidate">Connected · %1$s · %2$d × %3$d · %4$d monitors</string>
     <string name="panel_display">Display</string>
+    <string name="dictate_none">This phone has no speech input.</string>
     <string name="views_title">Views</string>
     <string name="views_whole">Whole desktop</string>
     <string name="views_save">Save this view</string>

@@ -49,6 +49,8 @@ public final class TapRegions {
     public static final String MACHINES = "machines";
     /** Only a toolbar button: the saved parts of the desktop. */
     public static final String VIEWS = "views";
+    /** Only a toolbar button: type what is said. */
+    public static final String DICTATE = "dictate";
 
     private final List<Region> regions;
 
