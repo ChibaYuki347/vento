@@ -33,6 +33,7 @@ public final class AppSettings {
     public static final String KEY_TOOLBAR_POS = "toolbarPos";     // ... and where that one sits, %
     public static final String KEY_CLIPBOARD_OUT = "clipboardOut";
     public static final String KEY_CLIPBOARD_IN = "clipboardIn";
+    public static final String KEY_UNLOCK_PASSWORDS = "unlockPasswords"; // a fingerprint first
     public static final String KEY_REGION_HINTS = "regionHints";  // where the controls are
     public static final String KEY_RELEASE_KEYS = "releaseKeys";
     public static final String KEY_SESSION_TIMEOUT = "sessionTimeout";  // minutes off screen
@@ -68,6 +69,7 @@ public final class AppSettings {
         m.put(KEY_TOOLBAR_POS, "35");
         m.put(KEY_CLIPBOARD_OUT, true);
         m.put(KEY_CLIPBOARD_IN, true);
+        m.put(KEY_UNLOCK_PASSWORDS, true);
         m.put(KEY_REGION_HINTS, true);
         m.put(KEY_RELEASE_KEYS, true);
         m.put(KEY_SESSION_TIMEOUT, "0");
@@ -197,6 +199,11 @@ public final class AppSettings {
 
     public static boolean clipboardIn(Context ctx) {
         return get(ctx, KEY_CLIPBOARD_IN);
+    }
+
+    /** Whether connecting with a saved password asks for a fingerprint first. */
+    public static boolean unlockPasswords(Context ctx) {
+        return get(ctx, KEY_UNLOCK_PASSWORDS);
     }
 
     /**

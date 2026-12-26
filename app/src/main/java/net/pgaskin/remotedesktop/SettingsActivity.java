@@ -7,11 +7,8 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.hardware.biometrics.BiometricManager;
-import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.CancellationSignal;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -419,6 +416,23 @@ public final class SettingsActivity extends AppCompatToolbarActivity {
             screen.addPreference(switchPref(AppSettings.KEY_CLIPBOARD_IN,
                     R.string.settings_clipboard_in,
                     R.string.settings_clipboard_in_summary, true));
+            // Turning it off takes the unlocking it would no longer ask for.
+            final SwitchPreferenceCompat unlock = switchPref(AppSettings.KEY_UNLOCK_PASSWORDS,
+                    R.string.settings_unlock_passwords,
+                    R.string.settings_unlock_passwords_summary, true);
+            unlock.setOnPreferenceChangeListener((p, v) -> {
+                if (Boolean.TRUE.equals(v)) {
+                    return true;
+                }
+                Unlock.ask(requireContext(), getString(R.string.settings_unlock_passwords),
+                        getString(R.string.unlock_setting_message), () -> {
+                            if (isAdded()) {
+                                unlock.setChecked(false);
+                            }
+                        }, null);
+                return false;
+            });
+            screen.addPreference(unlock);
             screen.addPreference(switchPref(AppSettings.KEY_RELEASE_KEYS,
                     R.string.settings_release_keys,
                     R.string.settings_release_keys_summary, true));
@@ -698,41 +712,19 @@ public final class SettingsActivity extends AppCompatToolbarActivity {
 
         /**
          * The lock screen, before writing a file with every saved password in
-         * the clear: {@code BiometricPrompt} with a device credential allowed,
-         * a platform class, so it adds no dependency.
+         * the clear.
          *
          * <p>Before the picker rather than after it, so a cancelled prompt leaves
          * no empty document at the destination. A phone with no credential set
          * goes ahead, since there is no lock screen to show.
          */
         private void credential(Runnable then) {
-            final Context ctx = requireContext();
-            final int allowed = BiometricManager.Authenticators.DEVICE_CREDENTIAL
-                    | BiometricManager.Authenticators.BIOMETRIC_WEAK;
-            final BiometricManager manager = ctx.getSystemService(BiometricManager.class);
-            if (manager == null || manager.canAuthenticate(allowed)
-                    != BiometricManager.BIOMETRIC_SUCCESS) {
-                then.run();
-                return;
-            }
-            new BiometricPrompt.Builder(ctx)
-                    .setTitle(getString(R.string.transfer_unlock_title))
-                    .setDescription(getString(R.string.transfer_unlock_message))
-                    // No negative button: the builder rejects one together with
-                    // a device credential, since the credential screen has its
-                    // own cancel.
-                    .setAllowedAuthenticators(allowed)
-                    .build()
-                    .authenticate(new CancellationSignal(), ctx.getMainExecutor(),
-                            new BiometricPrompt.AuthenticationCallback() {
-                                @Override
-                                public void onAuthenticationSucceeded(
-                                        BiometricPrompt.AuthenticationResult result) {
-                                    if (isAdded()) {
-                                        then.run();
-                                    }
-                                }
-                            });
+            Unlock.ask(requireContext(), getString(R.string.transfer_unlock_title),
+                    getString(R.string.transfer_unlock_message), () -> {
+                        if (isAdded()) {
+                            then.run();
+                        }
+                    }, null);
         }
 
         private void write(Uri uri, String kind) {

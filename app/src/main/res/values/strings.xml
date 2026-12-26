@@ -137,6 +137,13 @@
     <string name="settings_clipboard_out_summary">Send locally copied text to the remote machine.</string>
     <string name="settings_clipboard_in">Receive clipboard</string>
     <string name="settings_clipboard_in_summary">Update the local clipboard with copied text.</string>
+    <string name="settings_unlock_passwords">Unlock to use saved passwords</string>
+    <string name="settings_unlock_passwords_summary">Ask for your fingerprint or screen lock before connecting with a saved password.</string>
+    <string name="unlock_connect_title">Connect to %1$s</string>
+    <string name="unlock_connect_message">Unlock to use the saved password.</string>
+    <string name="unlock_refused">Unlock to connect with the saved password.</string>
+    <string name="unlock_again">Unlock</string>
+    <string name="unlock_setting_message">Saved passwords will be used without asking.</string>
     <string name="settings_release_keys">Release keys when losing focus</string>
     <string name="settings_release_keys_summary">Release all locally held keys when switching apps.</string>
     <string name="settings_region_hints">Ask about controls when connecting</string>

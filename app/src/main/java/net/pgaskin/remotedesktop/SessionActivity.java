@@ -16,6 +16,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.util.Log;
 import android.view.ContextThemeWrapper;
 import android.view.WindowInsets;
@@ -169,11 +170,54 @@ public final class SessionActivity extends Activity
             if (getIntent() != asked) {
                 recreate(); // a notification reopened this for another connection
             } else if (ready) {
-                start(address, backendId);
+                unlockThen(() -> start(address, backendId));
             } else {
                 setUpFirst(backendId);
             }
         });
+    }
+
+    /** The unlock prompt to show once this window can show one, or null. */
+    private Runnable unlock;
+    private CancellationSignal unlocking;
+    private boolean resumed;
+
+    /**
+     * Ask for a fingerprint before a new connection uses a saved password. Not
+     * for one already running, which is only being looked at again.
+     */
+    private void unlockThen(Runnable then) {
+        if (connection == null || !AppSettings.unlockPasswords(this)
+                || connection.password().isEmpty()) {
+            then.run();
+            return;
+        }
+        messageOnly = false; // the lock screen may cover this window meanwhile
+        final String name = connection.name().isEmpty() ? connection.address() : connection.name();
+        unlock = () -> unlocking = Unlock.ask(this,
+                getString(R.string.unlock_connect_title, name),
+                getString(R.string.unlock_connect_message),
+                () -> {
+                    if (!isDestroyed() && !isFinishing()) {
+                        then.run();
+                    }
+                },
+                () -> {
+                    if (!isDestroyed() && !isFinishing()) {
+                        message(getString(R.string.unlock_refused),
+                                R.string.unlock_again, () -> unlockThen(then));
+                    }
+                });
+        showUnlock();
+    }
+
+    /** The system refuses to show the prompt over a window not yet in front. */
+    private void showUnlock() {
+        if (resumed && unlock != null) {
+            final Runnable ask = unlock;
+            unlock = null;
+            ask.run();
+        }
     }
 
     /**
@@ -329,6 +373,8 @@ public final class SessionActivity extends Activity
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        getWindow().getDecorView().post(this::showUnlock);
         refreshSettings();
         if (awaitingSetup != null) {
             // The window was set up in onCreate, from an answer that may have
@@ -660,6 +706,7 @@ public final class SessionActivity extends Activity
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
         savePreview();
     }
 
@@ -686,6 +733,10 @@ public final class SessionActivity extends Activity
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        unlock = null;
+        if (unlocking != null) {
+            unlocking.cancel();
+        }
         // A dialog still open when its activity is destroyed leaks its window.
         if (panel != null) {
             panel.dismiss();
