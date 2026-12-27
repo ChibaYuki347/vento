@@ -522,6 +522,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         cursor.setRelative(relative);
         gestures.setRelative(relative);
         surface.setRelative(relative);
+        clickButton.setRelative(relative);
         invalidate();
     }
 
@@ -1391,8 +1392,12 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
 
     @Override
     public void clickButtonClicked(Button button) {
-        performHapticFeedback(button == Button.LEFT
-                ? HapticFeedbackConstants.VIRTUAL_KEY : HapticFeedbackConstants.LONG_PRESS);
+        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
+    @Override
+    public void clickButtonHeld() {
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
     @Override

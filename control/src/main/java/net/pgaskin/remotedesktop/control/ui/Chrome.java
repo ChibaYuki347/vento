@@ -373,18 +373,19 @@ public final class Chrome {
     /**
      * Faint enough to read the desktop through, with a light ring inside a dark
      * one so that its edge shows on either. Fainter still with the pointer under
-     * it, since the pointer is what is being aimed.
+     * it, since the pointer is what is being aimed. Filled in once a finger has
+     * hold of the button itself.
      */
     public void drawClickButton(Canvas c, ClickButton button, float cursorX, float cursorY) {
         if (!button.visible()) {
             return;
         }
-        final boolean touched = button.pressed() || button.dragging();
+        final boolean touched = button.pressed() || button.held();
         final float x = button.centreX(), y = button.centreY();
         final float r = button.size() / 2 - cfg.dp(2);
         final float fade = touched ? 1f : Math.max(0.5f, barFade(x - r, y - r, x + r, y + r,
                 cursorX, cursorY));
-        panel.setColor(alpha(button.pressed() ? 0x803b6fd4 : 0x33303840, fade));
+        panel.setColor(alpha(button.held() ? 0x803b6fd4 : 0x33303840, fade));
         c.drawCircle(x, y, r, panel);
         ring.setStrokeWidth(cfg.dp(1));
         ring.setColor(alpha(0x59000000, fade));

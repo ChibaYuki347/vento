@@ -8,18 +8,20 @@ package net.pgaskin.remotedesktop.control.input;
  * the finger is.
  *
  * <p>For what a finger cannot touch: something behind the camera, in a rounded
- * corner, or smaller than a fingertip. The pointer is brought to it by dragging
- * anywhere else, and this is pressed wherever it was put.
+ * corner, or smaller than a fingertip. It is a small touchpad: a finger that
+ * starts on it moves the pointer by as much as it travels, however far off the
+ * button it goes, and a tap clicks, so one thumb does both. A
+ * {@link GestureRecognizer} of its own does that, and with it the double click
+ * and the drag after a tap.
  *
- * <p>A tap clicks, a finger held still right-clicks, and one that travels moves
- * the button. The click is sent whole when the finger lifts, so moving the
- * button cannot drag anything at the far end, and two taps are a double click.
+ * <p>A finger held still has hold of the button itself: it moves the button if
+ * it then travels, and right-clicks if it lifts where it was.
  *
  * <p>A model, like {@link Toolbar}: it draws nothing.
  */
 public final class ClickButton implements TouchRouter.Claim {
 
-    /** How long a finger is held still for a right click. */
+    /** How long a finger is held still to have hold of the button. */
     public static final long LONG_PRESS_MS = 400;
 
     public interface Listener {
@@ -28,6 +30,9 @@ public final class ClickButton implements TouchRouter.Claim {
         /** It clicked, for the feedback a button under glass does not give. */
         void clickButtonClicked(Button button);
 
+        /** A finger held still may now move it. */
+        void clickButtonHeld();
+
         /** It was moved and let go of, at these fractions of the room it has. */
         void clickButtonMoved(float x, float y);
     }
@@ -35,7 +40,7 @@ public final class ClickButton implements TouchRouter.Claim {
     private static final int NONE = Integer.MIN_VALUE;
 
     private final Config cfg;
-    private final MouseSink sink;
+    private final GestureRecognizer pad;
     private final Scheduler handler;
     private final Runnable longPress = this::heldStill;
     private Listener listener;
@@ -46,19 +51,25 @@ public final class ClickButton implements TouchRouter.Claim {
     private float fx = 0.95f, fy = 0.6f;
 
     private int activeId = NONE;
-    private boolean dragging, clicked;
-    private float pressX, pressY, pressLeft, pressTop;
+    private boolean held, dragging; // has hold of the button, and has moved it
+    private float pressX, pressY, lastX, lastY, pressLeft, pressTop;
     private long spare; // extra fingers: kept from the touchpad behind, then ignored
 
     /** @param sink a button source of its own ({@code CursorController.newButtonSource}) */
     public ClickButton(Config cfg, MouseSink sink, Scheduler handler) {
         this.cfg = cfg;
-        this.sink = sink;
+        // No view size, so it is a surface to move on and not places to touch.
+        this.pad = new GestureRecognizer(cfg, sink, null, handler);
         this.handler = handler;
     }
 
     public void setListener(Listener l) {
         listener = l;
+    }
+
+    /** @see GestureRecognizer#setRelative */
+    public void setRelative(boolean relative) {
+        pad.setRelative(relative);
     }
 
     public void setViewSize(int w, int h) {
@@ -86,7 +97,7 @@ public final class ClickButton implements TouchRouter.Claim {
             return;
         }
         visible = v;
-        release();
+        claimCancelled(0);
         changed();
     }
 
@@ -119,13 +130,14 @@ public final class ClickButton implements TouchRouter.Claim {
         return top() + size() / 2;
     }
 
-    /** A finger is on it and has not started to move it. */
+    /** A finger is using it as a touchpad. */
     public boolean pressed() {
-        return activeId != NONE && !dragging;
+        return activeId != NONE && !held;
     }
 
-    public boolean dragging() {
-        return dragging;
+    /** A finger has hold of the button itself. */
+    public boolean held() {
+        return held;
     }
 
     private float roomX() {
@@ -149,25 +161,32 @@ public final class ClickButton implements TouchRouter.Claim {
             return true;
         }
         activeId = id;
-        dragging = false;
-        clicked = false;
-        pressX = x;
-        pressY = y;
+        pressX = lastX = x;
+        pressY = lastY = y;
         pressLeft = left();
         pressTop = top();
-        handler.postDelayed(longPress, LONG_PRESS_MS);
+        pad.touchBegan(id, x, y, t);
+        if (pad.heldButton() == null) { // or it is the second tap of a drag
+            handler.postDelayed(longPress, LONG_PRESS_MS);
+        }
         changed();
         return true;
     }
 
     @Override
     public void claimMoved(int id, float x, float y, long t) {
-        if (id != activeId || clicked) {
+        if (id != activeId) {
             return;
         }
-        if (!dragging && Math.hypot(x - pressX, y - pressY) > cfg.toolbarDragSlopPx) {
+        final float fromX = lastX, fromY = lastY;
+        lastX = x;
+        lastY = y;
+        if (!held) {
+            pad.touchMoved(id, fromX, fromY, x, y, t);
+            return;
+        }
+        if (Math.hypot(x - pressX, y - pressY) > cfg.toolbarDragSlopPx) {
             dragging = true;
-            handler.removeCallbacks(longPress);
         }
         if (dragging) {
             final float rx = roomX(), ry = roomY();
@@ -186,42 +205,53 @@ public final class ClickButton implements TouchRouter.Claim {
         if (id != activeId) {
             return;
         }
-        final boolean moved = dragging, done = clicked;
+        final boolean wasHeld = held, moved = dragging || pad.moving();
+        if (!wasHeld) {
+            pad.touchEnded(id, lastX, lastY, x, y, t);
+        }
         release();
-        if (moved) {
+        if (wasHeld && moved) {
             if (listener != null) {
                 listener.clickButtonMoved(fx, fy);
             }
-        } else if (!done) {
-            click(Button.LEFT);
+        } else if (!moved) {
+            if (wasHeld) {
+                pad.tap(Button.RIGHT);
+            }
+            if (listener != null) {
+                listener.clickButtonClicked(wasHeld ? Button.RIGHT : Button.LEFT);
+            }
         }
         changed();
     }
 
     @Override
     public void claimCancelled(long t) {
+        pad.cancelAll(t); // and the button a tap is still holding
         release();
         changed();
     }
 
     private void heldStill() {
-        clicked = true;
-        click(Button.RIGHT);
-    }
-
-    private void click(Button button) {
-        sink.mouseDown(button.mask());
-        sink.mouseUp(button.mask());
-        if (listener != null) {
-            listener.clickButtonClicked(button);
+        // A finger creeping along is placing the pointer.
+        if (pad.moving() || Math.hypot(lastX - pressX, lastY - pressY) > cfg.moveThresholdPx / 3) {
+            return;
         }
+        pad.touchCancelled(0); // so that lifting is not a tap
+        held = true;
+        pressX = lastX;
+        pressY = lastY;
+        if (listener != null) {
+            listener.clickButtonHeld();
+        }
+        changed();
     }
 
     private void release() {
         handler.removeCallbacks(longPress);
         activeId = NONE;
+        held = false;
         dragging = false;
-        clicked = false;
         spare = 0;
     }
 

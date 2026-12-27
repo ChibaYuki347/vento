@@ -40,6 +40,11 @@ public class ClickButtonTest {
             }
 
             @Override
+            public void clickButtonHeld() {
+                events.add("held");
+            }
+
+            @Override
             public void clickButtonMoved(float x, float y) {
                 events.add("moved");
             }
@@ -53,55 +58,110 @@ public class ClickButtonTest {
                 h.cursor.x(), h.cursor.y(), buttons);
     }
 
+    /** Down, still long enough to have hold of the button, and on by (dx,dy). */
+    private void carry(float dx, float dy) {
+        final float x = button.centreX(), y = button.centreY();
+        h.down(0, x, y).advance(ClickButton.LONG_PRESS_MS + 10);
+        for (int i = 1; i <= 10; i++) {
+            h.move(0, x + dx * i / 10, y + dy * i / 10);
+        }
+        h.up(0).advance(1000);
+    }
+
     @Test
     public void aTapClicksWhereThePointerIs() {
         h.cursor.setPosition(100, 200);
         h.reset();
-        h.down(0, button.centreX(), button.centreY());
-        assertEquals("nothing until the finger lifts", List.of(), h.pointer);
-        h.up(0);
+        h.tap(button.centreX(), button.centreY());
         assertEquals(List.of(at(h, "LEFT"), at(h, "-")), h.pointer);
         assertEquals(100, h.cursor.x(), 0.01f);
         assertEquals(200, h.cursor.y(), 0.01f);
-        assertEquals("the gesture layer never saw it", List.of(), h.mouse);
+        assertEquals("the screen's gestures never saw it", List.of(), h.mouse);
+        assertEquals(List.of("clicked LEFT"), events);
     }
 
+    /** With the screen's taps being places, as the app has it. */
     @Test
-    public void aSmallWobbleIsStillATap() {
-        final float x = button.centreX(), y = button.centreY();
-        h.down(0, x, y).move(0, x + h.cfg.dp(4), y).up(0);
-        assertEquals(List.of("clicked LEFT"), events);
+    public void itIsNeverAPlaceOnTheDesktop() {
+        h.cfg.touchToPoint = true;
+        h.cursor.setPosition(100, 200);
+        h.reset();
+        h.tap(button.centreX(), button.centreY());
+        assertEquals(100, h.cursor.x(), 0.01f);
+        assertEquals(200, h.cursor.y(), 0.01f);
     }
 
     @Test
     public void twoTapsAreTwoClicks() {
         final float x = button.centreX(), y = button.centreY();
-        h.down(0, x, y).up(0).down(0, x, y).up(0);
-        assertEquals(List.of(at(h, "LEFT"), at(h, "-"), at(h, "LEFT"), at(h, "-")), h.pointer);
+        h.down(0, x, y).up(0).advance(60).down(0, x, y).up(0).advance(1000);
+        assertEquals(2, Harness.only(h.pointer, at(h, "LEFT")).size());
+        assertEquals(at(h, "-"), h.pointer.get(h.pointer.size() - 1));
+    }
+
+    /** One thumb: slide to bring the pointer over, tap to click there. */
+    @Test
+    public void aSlideOnItMovesThePointerAndNotTheButton() {
+        final float x = button.centreX(), y = button.centreY();
+        final float cx = h.cursor.x(), cy = h.cursor.y();
+        h.drag(0, x, y, -300, -150, 20).advance(1000);
+        assertTrue(h.cursor.x() < cx - 50);
+        assertTrue(h.cursor.y() < cy - 25);
+        assertEquals(x, button.centreX(), 0.01f);
+        assertEquals(y, button.centreY(), 0.01f);
+        assertEquals("nothing was pressed", List.of(), events);
+        for (String p : h.pointer) {
+            assertTrue(p, p.endsWith(" -"));
+        }
+        h.reset();
+        h.tap(x, y);
+        assertEquals(List.of(at(h, "LEFT"), at(h, "-")), h.pointer);
+    }
+
+    /** A pointer being placed slowly is not a finger held still. */
+    @Test
+    public void aSlowSlideIsStillASlide() {
+        final float x = button.centreX(), y = button.centreY();
+        h.down(0, x, y);
+        for (int i = 1; i <= 100; i++) {
+            h.move(0, x + i, y);
+        }
+        h.up(0).advance(1000);
+        assertEquals(List.of(), events);
+        assertEquals(x, button.centreX(), 0.01f);
+    }
+
+    @Test
+    public void aSlideRightAfterATapDrags() {
+        final float x = button.centreX(), y = button.centreY();
+        h.down(0, x, y).up(0).advance(60).drag(0, x, y, 200, 0, 10).advance(1000);
+        assertTrue(h.pointer.stream().filter(p -> p.endsWith(" LEFT")).count() > 5);
+        assertEquals(at(h, "-"), h.pointer.get(h.pointer.size() - 1));
     }
 
     @Test
     public void holdingItRightClicksOnce() {
         h.down(0, button.centreX(), button.centreY()).advance(ClickButton.LONG_PRESS_MS + 10);
+        assertEquals("not until it lifts", List.of("held"), events);
+        assertEquals(List.of(), h.pointer);
+        h.advance(1000).up(0).advance(1000);
+        assertEquals(List.of("held", "clicked RIGHT"), events);
         assertEquals(List.of(at(h, "RIGHT"), at(h, "-")), h.pointer);
-        h.advance(1000).up(0);
-        assertEquals(List.of("clicked RIGHT"), events);
     }
 
     @Test
-    public void draggingMovesItAndDoesNotClick() {
+    public void holdingItAndThenMovingMovesTheButton() {
         final float x = button.centreX(), y = button.centreY();
-        h.drag(0, x, y, -300, 150, 10).advance(1000);
+        carry(-300, 150);
         assertEquals(x - 300, button.centreX(), 0.5f);
         assertEquals(y + 150, button.centreY(), 0.5f);
-        assertEquals(List.of("moved"), events);
+        assertEquals(List.of("held", "moved"), events);
         assertEquals(List.of(), h.pointer);
-        assertEquals(List.of(), h.mouse);
     }
 
     @Test
     public void itStaysInTheWindow() {
-        h.drag(0, button.centreX(), button.centreY(), 9000, 9000, 10);
+        carry(9000, 9000);
         assertEquals(h.viewW, button.left() + button.size(), 0.5f);
         assertEquals(h.viewH, button.top() + button.size(), 0.5f);
         button.setInsets(20, 300); // the keyboard came up
@@ -135,6 +195,7 @@ public class ClickButtonTest {
     public void leavingTheScreenForgetsThePress() {
         h.down(0, button.centreX(), button.centreY()).suspend().advance(1000);
         assertEquals(List.of(), events);
+        assertEquals(List.of(), h.pointer);
         assertFalse(button.pressed());
     }
 }
