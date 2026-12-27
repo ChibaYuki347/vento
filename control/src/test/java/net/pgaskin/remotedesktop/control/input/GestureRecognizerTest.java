@@ -363,6 +363,21 @@ public class GestureRecognizerTest {
         assertEquals("a scroll must not click", 0, Harness.count(h.mouse, "down LEFT"));
     }
 
+    /** A Mac moves little for a click, so it is sent more of them for the same travel. */
+    @Test
+    public void aWeakWheelGetsMoreClicks() {
+        final Harness h = Harness.improved();
+        h.gestures.setWheelScale(0.25f);
+        h.down(0, 1000, 500).down(1, 1200, 500);
+        for (int i = 1; i <= 4; i++) {
+            h.move(0, 1000, 500 + 10 * i, 1, 1200, 500 + 10 * i);
+        }
+        h.up(1).up(0).advance(300);
+
+        assertEquals(20, Harness.count(h.mouse, "down WHEEL_DOWN"));
+        assertEquals(20, Harness.count(h.mouse, "up WHEEL_DOWN"));
+    }
+
     @Test
     public void naturalScrollingInvertsTheWheel() {
         final Harness h = Harness.improved();

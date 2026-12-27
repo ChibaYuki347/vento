@@ -870,6 +870,11 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         surface.setWheelScale(scale);
     }
 
+    /** The same for two fingers on the screen. */
+    public void setTouchScrollScale(float scale) {
+        gestures.setWheelScale(scale);
+    }
+
     /** What the built-in keyboard's Sym key is held as: Ctrl, or Command for a Mac. */
     public void setSymKeysym(int keysym) {
         keys.setSymKeysym(keysym);

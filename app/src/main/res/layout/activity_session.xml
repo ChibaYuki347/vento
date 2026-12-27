@@ -105,21 +105,24 @@
                 style="?attr/borderlessButtonStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/panel_reconnect" />
+                android:text="@string/panel_reconnect"
+                android:textColor="@color/session_ink" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/connections"
                 style="?attr/borderlessButtonStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/session_connections" />
+                android:text="@string/session_connections"
+                android:textColor="@color/session_ink" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/log"
                 style="?attr/borderlessButtonStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/panel_log" />
+                android:text="@string/panel_log"
+                android:textColor="@color/session_ink" />
         </LinearLayout>
     </LinearLayout>
 </merge>

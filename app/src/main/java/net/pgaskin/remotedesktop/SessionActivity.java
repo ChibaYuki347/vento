@@ -284,7 +284,12 @@ public final class SessionActivity extends Activity
         } else {
             view.setLanguageKeys(Keysym.ALT_L, '`');
         }
-        view.setEdgeScrollScale(mac ? 1 : 5);
+        // A Mac's own screen sharing moves a few pixels for a wheel click, which
+        // is too little for two fingers on the screen as well. The Rust client
+        // is what shows a Windows window here, and there a click is three lines.
+        final boolean weakWheel = mac && !"rfb".equals(backendId());
+        view.setEdgeScrollScale(weakWheel ? 1 / 3f : mac ? 1 : 5);
+        view.setTouchScrollScale(weakWheel ? 1 / 3f : 1);
         view.setMachineButton("glkvm".equals(backendId()));
         view.setViewsButton(connection != null);
         // Not for a KVM, which only has the keys of a US keyboard to type with.
