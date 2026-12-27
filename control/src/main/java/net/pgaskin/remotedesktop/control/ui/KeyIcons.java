@@ -66,6 +66,7 @@ final class KeyIcons {
     static final String MACHINES = "machines";
     static final String VIEWS = "views";
     static final String DICTATE = "dictate";
+    static final String CLICK = "click";
     static final String GRIP = "grip";
 
     private static final Map<String, Icon> CACHE = new HashMap<>();
@@ -108,6 +109,7 @@ final class KeyIcons {
             case MACHINES -> new Icon(machines(), 0.09f);
             case VIEWS -> new Icon(views(), 0.09f);
             case DICTATE -> new Icon(microphone(), 0.09f);
+            case CLICK -> new Icon(click(), 0.09f);
             case GRIP -> new Icon(grip(), 0.09f);
             default -> null;
         };
@@ -353,6 +355,14 @@ final class KeyIcons {
         p.addRoundRect(r, 0.22f, 0.22f, Path.Direction.CW);
         p.moveTo(0.50f, 0.22f);
         p.lineTo(0.50f, 0.38f);
+        return p;
+    }
+
+    /** A round button: a ring, and the point it clicks at. */
+    private static Path click() {
+        final Path p = new Path();
+        p.addCircle(0.50f, 0.50f, 0.40f, Path.Direction.CW);
+        p.addCircle(0.50f, 0.50f, 0.09f, Path.Direction.CW);
         return p;
     }
 

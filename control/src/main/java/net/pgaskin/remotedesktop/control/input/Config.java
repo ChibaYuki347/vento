@@ -235,6 +235,9 @@ public final class Config {
     public float toolbarGripPx;
     public float toolbarDragSlopPx;   // movement that turns a button press into a drag
 
+    /** The round button that clicks where the pointer is ({@link ClickButton}), across. */
+    public float clickButtonPx;
+
     // ---- momentum ----------------------------------------------------------
 
     public boolean inertiaEnabled = true;
@@ -333,6 +336,7 @@ public final class Config {
         this.toolbarButtonPx = dp(44);
         this.toolbarGripPx = dp(24);
         this.toolbarDragSlopPx = dp(8);
+        this.clickButtonPx = dp(64);
         this.keyboardFlingMinPx = dp(0.3f);
         this.keyboardFlingStopPx = dp(0.02f);
     }
@@ -400,6 +404,7 @@ public final class Config {
         toolbarButtonPx = o.toolbarButtonPx;
         toolbarGripPx = o.toolbarGripPx;
         toolbarDragSlopPx = o.toolbarDragSlopPx;
+        clickButtonPx = o.clickButtonPx;
         keyboardFlingTickMs = o.keyboardFlingTickMs;
         keyboardFlingDecay = o.keyboardFlingDecay;
         keyboardFlingMinPx = o.keyboardFlingMinPx;

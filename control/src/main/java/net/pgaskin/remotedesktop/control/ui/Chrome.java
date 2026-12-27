@@ -10,6 +10,7 @@ import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 
+import net.pgaskin.remotedesktop.control.input.ClickButton;
 import net.pgaskin.remotedesktop.control.input.Config;
 import net.pgaskin.remotedesktop.control.input.ExtensionKeyboard;
 import net.pgaskin.remotedesktop.control.input.MouseOverlay;
@@ -38,6 +39,7 @@ public final class Chrome {
     private final Config cfg;
 
     private final Paint panel = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint marker = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     // keyPaint is also the label measurer, so its size must not change elsewhere.
@@ -60,6 +62,7 @@ public final class Chrome {
 
     public Chrome(Config cfg) {
         this.cfg = cfg;
+        ring.setStyle(Paint.Style.STROKE);
         marker.setStyle(Paint.Style.STROKE);
         marker.setStrokeWidth(1f);
         marker.setColor(0x66ffffff);
@@ -363,6 +366,32 @@ public final class Chrome {
             return 1f;
         }
         return BAR_FADE_MIN + (1f - BAR_FADE_MIN) * (d / ramp);
+    }
+
+    // ---- the click button ---------------------------------------------------
+
+    /**
+     * Faint enough to read the desktop through, with a light ring inside a dark
+     * one so that its edge shows on either. Fainter still with the pointer under
+     * it, since the pointer is what is being aimed.
+     */
+    public void drawClickButton(Canvas c, ClickButton button, float cursorX, float cursorY) {
+        if (!button.visible()) {
+            return;
+        }
+        final boolean touched = button.pressed() || button.dragging();
+        final float x = button.centreX(), y = button.centreY();
+        final float r = button.size() / 2 - cfg.dp(2);
+        final float fade = touched ? 1f : Math.max(0.5f, barFade(x - r, y - r, x + r, y + r,
+                cursorX, cursorY));
+        panel.setColor(alpha(button.pressed() ? 0x803b6fd4 : 0x33303840, fade));
+        c.drawCircle(x, y, r, panel);
+        ring.setStrokeWidth(cfg.dp(1));
+        ring.setColor(alpha(0x59000000, fade));
+        c.drawCircle(x, y, r, ring);
+        ring.setStrokeWidth(cfg.dp(1.5f));
+        ring.setColor(alpha(touched ? 0xffffffff : 0xa6ffffff, fade));
+        c.drawCircle(x, y, r - cfg.dp(1.25f), ring);
     }
 
     // ---- the toolbar --------------------------------------------------------

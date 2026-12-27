@@ -32,6 +32,8 @@ public final class AppSettings {
     public static final String KEY_CONTROLS = "controls";          // which controls the session has
     public static final String KEY_TOOLBAR_POS = "toolbarPos";     // ... and where that one sits, %
     public static final String KEY_TOOLBAR_FOLDED = "toolbarFolded"; // ... to its grip
+    public static final String KEY_CLICK_BUTTON = "clickButton";    // the round one
+    public static final String KEY_CLICK_BUTTON_POS = "clickButtonPos"; // ... "x,y", %
     public static final String KEY_CLIPBOARD_OUT = "clipboardOut";
     public static final String KEY_CLIPBOARD_IN = "clipboardIn";
     public static final String KEY_UNLOCK_PASSWORDS = "unlockPasswords"; // a fingerprint first
@@ -69,6 +71,8 @@ public final class AppSettings {
         m.put(KEY_CONTROLS, CONTROLS_REGIONS);
         m.put(KEY_TOOLBAR_POS, "35");
         m.put(KEY_TOOLBAR_FOLDED, false);
+        m.put(KEY_CLICK_BUTTON, true);
+        m.put(KEY_CLICK_BUTTON_POS, "95,60");
         m.put(KEY_CLIPBOARD_OUT, true);
         m.put(KEY_CLIPBOARD_IN, true);
         m.put(KEY_UNLOCK_PASSWORDS, true);
@@ -300,6 +304,30 @@ public final class AppSettings {
 
     public static void setToolbarFolded(Context ctx, boolean folded) {
         prefs(ctx).edit().putBoolean(KEY_TOOLBAR_FOLDED, folded).apply();
+    }
+
+    /** Whether the button that clicks where the pointer is is shown. */
+    public static boolean clickButton(Context ctx) {
+        return get(ctx, KEY_CLICK_BUTTON);
+    }
+
+    public static void setClickButton(Context ctx, boolean shown) {
+        prefs(ctx).edit().putBoolean(KEY_CLICK_BUTTON, shown).apply();
+    }
+
+    /** Where it sits, as fractions of the room it has: across, and down. */
+    public static float[] clickButtonPosition(Context ctx) {
+        try {
+            final String[] v = ((String) value(ctx, KEY_CLICK_BUTTON_POS)).split(",");
+            return new float[]{Float.parseFloat(v[0]) / 100, Float.parseFloat(v[1]) / 100};
+        } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
+            return new float[]{0.95f, 0.6f}; // an imported file can contain anything
+        }
+    }
+
+    public static void setClickButtonPosition(Context ctx, float x, float y) {
+        prefs(ctx).edit().putString(KEY_CLICK_BUTTON_POS,
+                Math.round(x * 100) + "," + Math.round(y * 100)).apply();
     }
 
     public static void setToolbarPosition(Context ctx, float fraction) {

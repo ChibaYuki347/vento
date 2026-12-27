@@ -51,6 +51,8 @@ public final class TapRegions {
     public static final String VIEWS = "views";
     /** Only a toolbar button: type what is said. */
     public static final String DICTATE = "dictate";
+    /** Only a toolbar button: show the {@link ClickButton}. */
+    public static final String CLICK = "click";
 
     private final List<Region> regions;
 

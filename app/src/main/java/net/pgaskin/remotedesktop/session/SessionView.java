@@ -34,6 +34,7 @@ import net.pgaskin.remotedesktop.control.CursorController;
 import net.pgaskin.remotedesktop.control.Viewport;
 import net.pgaskin.remotedesktop.control.input.AndroidScheduler;
 import net.pgaskin.remotedesktop.control.input.Button;
+import net.pgaskin.remotedesktop.control.input.ClickButton;
 import net.pgaskin.remotedesktop.control.input.Config;
 import net.pgaskin.remotedesktop.control.input.ExtensionKeyboard;
 import net.pgaskin.remotedesktop.control.input.GestureRecognizer;
@@ -78,7 +79,7 @@ import java.util.Set;
 @SuppressLint("ViewConstructor")
 public final class SessionView extends View implements ZoomSink, CursorController.Listener,
         CursorController.PointerSink, RegionSink, Backend.Listener, KeySink,
-        MouseOverlay.Listener, ExtensionKeyboard.Listener, Toolbar.Listener,
+        MouseOverlay.Listener, ExtensionKeyboard.Listener, Toolbar.Listener, ClickButton.Listener,
         PhysicalMouse.Listener, PhysicalKeyboard.Listener {
 
     public interface Host {
@@ -182,6 +183,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
     private final MouseOverlay overlay;
     private final ExtensionKeyboard keyboard;
     private final Toolbar toolbar;
+    private final ClickButton clickButton;
     private final PhysicalMouse mouse;
     private final PhysicalKeyboard keys;
     private final KeySurface surface;
@@ -215,7 +217,8 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
     private int[] windowEdges = {-1, -1, -1, -1};
     /** The toolbar's box, handed back to the system: see {@link #applyGestureExclusion}. */
     private final android.graphics.Rect exclusion = new android.graphics.Rect();
-    private final List<android.graphics.Rect> exclusions = new ArrayList<>(1);
+    private final android.graphics.Rect clickExclusion = new android.graphics.Rect();
+    private final List<android.graphics.Rect> exclusions = new ArrayList<>(2);
 
     // Volatile because damaged() is called on the protocol thread; the mirror
     // is only replaced on the main thread, which is also where onDraw runs.
@@ -280,6 +283,11 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         gestures.setRegions(tapRegions, this);
         gestures.setLongPress(KeySurface.LONG_PRESS_MS, this::mayDrag);
         router = new TouchRouter(gestures);
+        // First, as it is drawn on top: wherever it is put, it can be moved away.
+        clickButton = new ClickButton(cfg, cursor.newButtonSource(), scheduler);
+        final float[] at = AppSettings.clickButtonPosition(ctx);
+        clickButton.setPosition(at[0], at[1]);
+        router.addClaim(clickButton);
         // Its own button source, so a tap on the touchpad during an
         // overlay-held drag cannot release what the overlay is holding.
         overlay = new MouseOverlay(cfg, cursor.newButtonSource(), scheduler);
@@ -320,6 +328,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         // Only now: a change notification asks the chrome for a ripple, and the
         // chrome is created just above.
         toolbar.setListener(this);
+        clickButton.setListener(this);
         applyControls();
         clipboard = new SessionClipboard(ctx, backend::clipboardToRemote);
         hud = new SessionHud(cfg, backend, clipboard, cursor, viewport, gestures,
@@ -677,6 +686,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         overlay.setViewSize(w, h);
         keyboard.setViewSize(w, h);
         toolbar.setViewSize(w, h);
+        clickButton.setViewSize(w, h);
         place();
         // On any window size change rather than only orientation changes: a
         // split screen being resized needs the same, and this activity handles
@@ -1268,6 +1278,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         // where the bars and cutouts are.
         toolbar.setInsets(0, windowEdges[1],
                 Math.max(windowEdges[3], keyboard.heightPx()));
+        clickButton.setInsets(0, Math.max(keyboard.heightPx(), softInput.imeHeight()));
         baseScale = viewport.getScale();
         invalidate();
     }
@@ -1322,6 +1333,10 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
             case TapRegions.MACHINES -> host.machinesRequested();
             case TapRegions.VIEWS -> host.viewsRequested();
             case TapRegions.DICTATE -> host.dictationRequested();
+            case TapRegions.CLICK -> {
+                AppSettings.setClickButton(getContext(), !AppSettings.clickButton(getContext()));
+                syncToolbarState();
+            }
             case TapRegions.MOUSE -> {
                 if (backend.viewOnly()) {
                     return false;
@@ -1366,6 +1381,25 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         AppSettings.setToolbarFolded(getContext(), folded);
     }
 
+    // ---- ClickButton.Listener ----------------------------------------------
+
+    @Override
+    public void clickButtonChanged() {
+        applyGestureExclusion();
+        invalidate();
+    }
+
+    @Override
+    public void clickButtonClicked(Button button) {
+        performHapticFeedback(button == Button.LEFT
+                ? HapticFeedbackConstants.VIRTUAL_KEY : HapticFeedbackConstants.LONG_PRESS);
+    }
+
+    @Override
+    public void clickButtonMoved(float x, float y) {
+        AppSettings.setClickButtonPosition(getContext(), x, y);
+    }
+
     /**
      * The left edge has the system back gesture, and claiming the pointer does
      * not prevent it: the platform decides before this view gets the events. So
@@ -1379,6 +1413,12 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
             exclusion.set((int) toolbar.left(), (int) toolbar.top(),
                     (int) toolbar.right(), (int) toolbar.bottom());
             exclusions.add(exclusion);
+        }
+        if (clickButton.visible()) {
+            clickExclusion.set((int) clickButton.left(), (int) clickButton.top(),
+                    (int) (clickButton.left() + clickButton.size()),
+                    (int) (clickButton.top() + clickButton.size()));
+            exclusions.add(clickExclusion);
         }
         setSystemGestureExclusionRects(exclusions);
     }
@@ -1430,6 +1470,9 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
         final List<Toolbar.Item> items = new ArrayList<>(backend.viewOnly()
                 ? Toolbar.standard().subList(0, 2)
                 : Toolbar.standard());
+        if (!backend.viewOnly()) {
+            items.add(new Toolbar.Item(TapRegions.CLICK, "click"));
+        }
         if (dictateButton && !backend.viewOnly()) {
             items.add(2, new Toolbar.Item(TapRegions.DICTATE, "dictate"));
         }
@@ -1440,6 +1483,11 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
             items.add(2, new Toolbar.Item(TapRegions.MACHINES, "machines"));
         }
         toolbar.setItems(items);
+        // Only with the toolbar, which is how it is put away. The mouse overlay
+        // has buttons of its own, which are where this one may be.
+        clickButton.setVisible(toolbar.visible() && !backend.viewOnly() && !overlay.visible()
+                && AppSettings.clickButton(getContext()));
+        toolbar.setActive(TapRegions.CLICK, AppSettings.clickButton(getContext()));
         toolbar.setActive(TapRegions.MOUSE, overlay.visible());
         toolbar.setActive(TapRegions.KEYBOARD, keyboard.visible());
     }
@@ -1496,6 +1544,7 @@ public final class SessionView extends View implements ZoomSink, CursorControlle
                 cursor.screenX(), cursor.screenY())) {
             postInvalidateOnAnimation();
         }
+        chrome.drawClickButton(c, clickButton, cursor.screenX(), cursor.screenY());
 
         // Over the desktop, and under the status panel, which is a separate
         // view above this one.
