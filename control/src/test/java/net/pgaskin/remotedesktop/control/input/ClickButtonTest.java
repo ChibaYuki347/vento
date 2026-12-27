@@ -134,8 +134,16 @@ public class ClickButtonTest {
     @Test
     public void aSlideRightAfterATapDrags() {
         final float x = button.centreX(), y = button.centreY();
-        h.down(0, x, y).up(0).advance(60).drag(0, x, y, 200, 0, 10).advance(1000);
-        assertTrue(h.pointer.stream().filter(p -> p.endsWith(" LEFT")).count() > 5);
+        final String start = at(h, "LEFT");
+        h.down(0, x, y).up(0).advance(60).drag(0, x, y, 400, 0, 40).advance(1000);
+        assertEquals("pressed where the pointer was", start, h.pointer.get(0));
+        // One a frame, and never let go of on the way.
+        final int last = h.pointer.size() - 1;
+        assertTrue("" + h.pointer, last > 5);
+        final long pressed = h.pointer.stream().filter(p -> p.endsWith(" LEFT")).distinct().count();
+        assertTrue("" + h.pointer, pressed > 5);
+        assertTrue(h.cursor.x() > Harness.DESKTOP_W / 2f + 100);
+        assertEquals("the button stayed", x, button.centreX(), 0.01f);
         assertEquals(at(h, "-"), h.pointer.get(h.pointer.size() - 1));
     }
 
