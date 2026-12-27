@@ -3,14 +3,14 @@
     SPDX-FileCopyrightText: 2026 Patrick Gaskin
     SPDX-License-Identifier: GPL-3.0-or-later
 
-    Left to right: the pinned order, the view mode, then settings. The two that
+    Left to right: the pinned order, the view mode, the keyboard, then settings. The two that
     affect the list come before the one that leaves it, and the one that is
     only sometimes shown is leftmost, so nothing moves when it appears or
     disappears.
 -->
 <!--
-    All three are always in the bar rather than in an overflow menu: there is
-    room for three icons on the narrowest supported phone, and an overflow menu
+    All of them are always in the bar rather than in an overflow menu: there is
+    room for them on the narrowest supported phone, and an overflow menu
     would hide the two list controls.
 -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
@@ -32,6 +32,11 @@
         android:id="@+id/action_view_mode"
         android:icon="@drawable/ic_view_list"
         android:title="@string/home_view_list"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_keyboard"
+        android:icon="@drawable/ic_keyboard"
+        android:title="@string/home_keyboard"
         app:showAsAction="always" />
     <item
         android:id="@+id/action_settings"

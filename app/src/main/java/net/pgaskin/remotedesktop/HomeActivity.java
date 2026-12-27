@@ -285,6 +285,10 @@ public final class HomeActivity extends AppCompatActivity {
                 reorderPinned();
                 return true;
             }
+            if (id == R.id.action_keyboard) {
+                startActivity(new Intent(this, KeyboardActivity.class));
+                return true;
+            }
             if (id == R.id.action_settings) {
                 startActivity(new Intent(this, SettingsActivity.class));
                 return true;

@@ -33,6 +33,16 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!--
+        Being the Bluetooth keyboard of another device (KeyboardActivity), and
+        being found by it the first time. Asked for when that screen is opened.
+    -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-feature
+        android:name="android.hardware.bluetooth"
+        android:required="false" />
+
+    <!--
         The uninstall button on an add-on's card. This only allows starting
         the system uninstaller, which shows its own confirmation dialog.
         Without it the uninstaller opens and closes again immediately with no
@@ -126,6 +136,13 @@
         <activity
             android:name=".PlaygroundActivity"
             android:exported="true"
+            android:theme="@style/Theme.RemoteDesktop.Session"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density" />
+
+        <!-- This phone as another device's Bluetooth keyboard and touchpad. -->
+        <activity
+            android:name=".KeyboardActivity"
+            android:exported="false"
             android:theme="@style/Theme.RemoteDesktop.Session"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density" />
 

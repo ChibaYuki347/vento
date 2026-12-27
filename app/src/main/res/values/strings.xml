@@ -338,6 +338,21 @@
     <string name="paste_confirm_yes">Type it</string>
     <string name="paste_empty">Nothing on the clipboard.</string>
 
+    <!-- this phone as another device's Bluetooth keyboard -->
+    <string name="home_keyboard">Bluetooth keyboard</string>
+    <string name="keyboard_connect">Connect</string>
+    <string name="keyboard_new">New device</string>
+    <string name="keyboard_keys_apple">Keys: iPad / Mac</string>
+    <string name="keyboard_keys_windows">Keys: Windows</string>
+    <string name="keyboard_starting">Starting…</string>
+    <string name="keyboard_ready">Not connected.\nTap Connect to use this phone as a keyboard and touchpad.</string>
+    <string name="keyboard_discoverable">On the other device, open the Bluetooth settings and choose %1$s.</string>
+    <string name="keyboard_connecting">Connecting to %1$s…</string>
+    <string name="keyboard_connected">Connected to %1$s</string>
+    <string name="keyboard_off">Bluetooth is off. Tap Connect to turn it on.</string>
+    <string name="keyboard_permission">Permission to use nearby devices is needed. Tap Connect to allow it.</string>
+    <string name="keyboard_unsupported">This phone cannot act as a Bluetooth keyboard.</string>
+
     <!-- a session started by another app or adb with an address, while that is not allowed -->
     <string name="session_external_launch_off">Ignoring connection request from external app.</string>
 </resources>
