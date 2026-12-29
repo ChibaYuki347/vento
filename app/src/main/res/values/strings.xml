@@ -340,6 +340,7 @@
 
     <!-- this phone as another device's Bluetooth keyboard -->
     <string name="home_keyboard">Bluetooth keyboard</string>
+    <string name="keyboard_back">← Connections</string>
     <string name="keyboard_connect">Connect</string>
     <string name="keyboard_new">New device</string>
     <string name="keyboard_keys_apple">Keys: iPad / Mac</string>

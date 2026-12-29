@@ -102,8 +102,13 @@ public final class KeyboardActivity extends Activity {
         final Button connect = button(v -> chooseDevice());
         connect.setText(R.string.keyboard_connect);
 
+        // The bars are hidden, and with them the way back.
+        final Button back = button(v -> finish());
+        back.setText(R.string.keyboard_back);
+
         final LinearLayout buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.CENTER);
+        buttons.addView(back);
         buttons.addView(connect);
         buttons.addView(layout);
         final int margin = (int) (24 * getResources().getDisplayMetrics().density);
